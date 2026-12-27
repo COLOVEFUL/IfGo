@@ -92,6 +92,12 @@ def test_read_choice_default_when_absent_or_broken(fake_dirs):
     assert katago.read_choice() is None
     (settings.ENGINES_DIR / "choice.json").write_text('{"engine": "tpu"}', encoding="utf-8")
     assert katago.read_choice() is None  # 非法值视为未选择
+    path = settings.ENGINES_DIR / "choice.json"
+    for text in ["null", "[]", "false", '{"engine":[]}', '{"engine":{}}', "[" * 2000 + "]" * 2000]:
+        path.write_text(text, encoding="utf-8")
+        assert katago.read_choice() is None
+        assert EngineManager().selected_id == "cpu"
+        assert path.read_text("utf-8") == text
 
 
 def test_write_read_roundtrip(fake_dirs):

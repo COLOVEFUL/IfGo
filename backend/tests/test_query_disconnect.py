@@ -60,17 +60,23 @@ def review_case(local, tmp_path, path):
     version = sha256(sgf.read_bytes()).hexdigest()
     if path == "review/hint":
         return f"{path}?file=r.sgf&moves=0&record_version={version}", b""
-    meta = {"model": "model", "backend": "eigen", "visits": 160, "record_version": version}
+    meta = {
+        "fingerprint": "a" * 64,
+        "model": "model",
+        "backend": "eigen",
+        "visits": 160,
+        "record_version": version,
+    }
     value = {"winrate_black": 0.5, "score_lead_black": 1}
     before = {**value, "best": {**value, "point": 40}, "n": 0}
-    local.reviews.active["r.sgf"] = {
-        "analysis": {
+    local.reviews.active["r.sgf"] = SimpleNamespace(
+        analysis={
             **meta,
             "pick_version": 2,
             "perspective": "black",
             "positions": [before, {**value, "n": 1}],
         }
-    }
+    )
     basis = {"point": 40, "before": [0.5, 1], "after": [0.5, 1], "best": [0.5, 1]}
     return path, json.dumps({**meta, "file": "r.sgf", "n": 1, "point": 30, "basis": basis}).encode()
 
@@ -102,6 +108,7 @@ def test_short_http_consumers_detach(tmp_path, path, *, abandon):
         app = main.create_app(records=tmp_path, engine=manager)
         local = app.state.ifgo
         local.sessions.game = GameSession(GameConfig(size=9))
+        engine.fingerprint = "a" * 64
         engine.model = tmp_path / "model"
         engine.analyze = manager.analyze
         engine.backend = "eigen"

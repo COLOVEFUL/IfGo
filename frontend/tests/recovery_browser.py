@@ -1089,6 +1089,39 @@ def stale_reports(ctx, url, folder):
     print("通过：双向补算在推荐失效时同步撤销，错谱和切引擎不回写")
 
 
+def failed_record_switch(ctx, url, folder):
+    for name in ("Kept", "Broken"):
+        (folder / (name+".sgf")).write_text(f"(;SZ[9]PB[{name}];B[aa];W[];B[cc])")
+    ctx.request.get(url+"/api/records?meta=true&refresh=true")
+    page=ctx.new_page()
+    delayed=[]
+    pending=[]
+    page.route("**/api/review/analyze",lambda r:delayed.append(r))
+    page.route("**/api/records/Broken.sgf",lambda r:pending.append(r))
+    menu(page,url)
+    page.click("#nav-records")
+    page.click('[data-f="Kept.sgf"]')
+    page.click("#rv-next")
+    expect(page.locator("#rv-label")).to_have_text("1 / 3")
+    expect(page.locator("#rv-analysis-status")).to_have_attribute("data-state","running")
+    page.evaluate("window.dispatchEvent(new CustomEvent('open-review',{detail:'Broken.sgf'}))")
+    expect(page.locator("#rv-next")).to_be_disabled()
+    for _ in range(100):
+        if delayed and pending:
+            break
+        page.wait_for_timeout(20)
+    assert len(delayed)==len(pending)==1
+    delayed[0].fulfill(status=503, json={"detail":{"code":"engine.exited","args":{}}})
+    with page.expect_response("**/api/review/snapshot?*"):
+        pending[0].fulfill(status=503,json={"detail":{"code":"engine.exited","args":{}}})
+    expect(page.locator("#rv-analyze")).to_be_enabled()
+    expect(page.locator("#rv-analyze")).to_be_visible()
+    expect(page.locator("#rv-label")).to_have_text("1 / 3")
+    assert len(delayed)==1
+    page.close()
+    print("通过：换谱失败后只读纠正分析状态并保持原位置")
+
+
 def review_late_control(ctx, url, folder):
     """另一页更新任务后，较早的控制请求无论成功还是失败都不能回写。"""
     record = folder / "late-control.sgf"
@@ -1194,6 +1227,7 @@ def review_windows_cache(ctx, url, folder):
     pkg = settings.PACKAGES["cpu"]
     engine = KataGoEngine(pkg.exe, pkg.model, pkg.backend)
     engine.ready = True
+    engine.fingerprint = "c" * 64
     cache = practice_cache(
         record,
         2,
@@ -1205,6 +1239,7 @@ def review_windows_cache(ctx, url, folder):
     )
     stored = json.loads(cache.read_bytes())
     stored.update(
+        fingerprint=engine.fingerprint,
         file=r"imported\windows.sgf",
         record_size=record.stat().st_size,
         record_mtime_ns=record.stat().st_mtime_ns,
@@ -1660,6 +1695,105 @@ def assert_released(ctx, page, refs):
         raise AssertionError(f"界面卸载后仍保留节点 {retained}")
     finally:
         session.detach()
+
+
+def storage_controls(ctx,url,folder):
+    cache=folder/"stored.analysis.json"
+    cache.write_text(json.dumps({"file":"stored.sgf","perspective":"black","record_version":"a"*64,"positions":[]}))
+    separate=ctx.browser.new_context(locale="en-US",viewport={"width":390,"height":700})
+    try:
+        p=separate.new_page()
+        menu(p,url)
+        p.click("#card-storage")
+        p.click("#clear-analysis")
+        p.click("#cancel-clear")
+        assert cache.is_file()
+        assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        p.route("**/api/storage/clear",lambda route:route.abort(),times=1)
+        p.click("#clear-analysis")
+        p.click("#confirm-clear")
+        expect(p.locator(".local-data [role=alert]")).to_contain_text("could not be confirmed")
+        assert cache.is_file()
+        p.click("#space-refresh")
+        p.click("#clear-analysis")
+        with p.expect_response("**/api/storage/clear") as cleaned:
+            p.click("#confirm-clear")
+        assert cleaned.value.ok
+        assert not cache.exists()
+        with p.expect_download() as download:
+            p.click("#prefs-export")
+        with p.expect_file_chooser() as chooser:
+            p.click("#prefs-import")
+        chooser.value.set_files({"name":"wrong.json","mimeType":"application/json",
+                                 "buffer":b'{"version":0}'})
+        expect(p.locator(".local-data [role=alert]")).to_be_in_viewport(ratio=1)
+        expect(p.locator(".local-data [role=alert]")).to_be_focused()
+        body=json.loads(download.value.path().read_text("utf-8"))
+        body["values"].update(lang="zh",recent="5",sounds=json.dumps({"stone":"wood","capture":"off"}))
+        p.set_input_files("#prefs-file",{"name":"prefs.json","mimeType":"application/json",
+            "buffer":json.dumps(body).encode()})
+        with p.expect_navigation():
+            p.click("#prefs-confirm")
+        expect(p.locator("#card-storage")).to_have_text("本地数据")
+        assert p.evaluate('localStorage.getItem("ifgo.recent")')=="5"
+    finally:
+        separate.close()
+    print("通过：英文窄屏数据清理预览、取消、确认与偏好导入刷新")
+
+
+def study_library(ctx, url, folder):
+    record=folder/"study-case.sgf"
+    record.write_bytes(b"(;SZ[9];B[aa];W[bb])")
+    cache=practice_cache(record,2,{1:{"point":40,"winrate_black":.9,"score_lead_black":8}})
+    data=json.loads(cache.read_bytes())
+    data["fingerprint"]="f"*64
+    cache.write_text(json.dumps(data))
+    ctx.request.get(url+"/api/records?refresh=true&meta=true")
+    p=ctx.new_page()
+    p.route("**/api/review/analyze",lambda r:r.fulfill(json={"kind":"idle","status":"paused"}))
+    menu(p,url)
+    p.click("#card-records")
+    p.click('[data-f="study-case.sgf"]')
+    p.click('.key-list [data-n="1"]')
+    expect(p.locator("#study-collect")).to_have_count(0)
+    p.click("#practice-reveal")
+    p.click("#study-collect")
+    expect(p.locator("#study-collect")).to_have_text("已收藏 · 棋桌复练")
+    p.click("#practice-back")
+    p.click("#nav-desk")
+    record.unlink()
+    p.click("#card-study")
+    p.click("#study-all")
+    p.click(".study-start")
+    expect(p.locator("#study-board")).to_be_focused()
+    expect(p.locator(".study-attempt")).to_have_count(0)
+    p.keyboard.press("Enter")
+    expect(p.locator(".study-attempt")).to_contain_text("一选")
+    p.click("#study-again")
+    p.click("#study-pass")
+    expect(p.locator(".study-attempt")).to_have_count(2)
+    expect(p.locator(".study-attempt").first).to_contain_text("未评分")
+    p.set_viewport_size({"width":390,"height":740})
+    p.wait_for_function("()=>document.querySelector('#study-board').getBoundingClientRect().right < 390")
+    assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    p.keyboard.press("Escape")
+    expect(p.locator("#card-study")).to_be_focused()
+    p.close()
+    en=ctx.browser.new_context(locale="en-US",viewport={"width":390,"height":740})
+    try:
+        p=en.new_page()
+        menu(p,url)
+        p.click("#card-study")
+        p.click("#study-all")
+        p.click(".study-start")
+        expect(p.locator("#study-reveal")).to_have_text("Reveal")
+        assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        p.click("#study-reveal")
+        expect(p.locator(".study-attempt")).to_have_count(3)
+        assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    finally:
+        en.close()
+    print("通过：收藏后脱离原谱，键盘复练、停着未评分与窄屏英文历史")
 
 
 def practice_order(ctx, url, folder):
@@ -2983,10 +3117,13 @@ def main():
                 review_subscription(ctx, url, folder)
                 review_reject_bad_cache(ctx, url, folder)
                 review_windows_cache(ctx, url, folder)
+                failed_record_switch(ctx, url, folder)
                 review_late_control(ctx, url, folder)
                 stale_reports(ctx,url,folder)
                 practice_review(ctx, url, folder)
                 practice_order(ctx, url, folder)
+                study_library(ctx, url, folder)
+                storage_controls(ctx, url, folder)
                 review_curve_layout(ctx, url, folder)
                 recover_missing_state(ctx,url)
                 ordered_update(ctx, url, legacy=False)

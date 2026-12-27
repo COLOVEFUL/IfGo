@@ -111,21 +111,76 @@ def service(folder, port, env):
     verify(folder)
 
 
-def exercise(root, cold):
+def delivery_copy(source, destination):
+    if source is None:
+        return build(destination)
+    source = source.resolve()
+    identity = verify(source)
+    if identity.get("app") != "IfGo" or identity.get("protocol") != 4:
+        raise ValueError("需要同协议的 IfGo 发行包")
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(".venv"))
+    assert verify(destination) == identity
+    return destination
+
+
+def disconnected():
+    # 只读取网络状态，无法确认时不能对外宣称已断网。
+    result = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+         "$ErrorActionPreference='Stop'; @(Get-NetAdapter | Where-Object Status -eq Up).Count"],
+        check=True, capture_output=True, text=True, timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    return result.stdout.strip() == "0"
+
+
+def exercise(root, cold, previous=None, current=None, check_offline=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     home = root / "独立 用户"
-    first = build(root / "旧 版本")
-    second = build(root / "新 版本")
+    first = delivery_copy(previous, root / "旧 版本")
+    second = delivery_copy(current, root / "新 版本")
+    if verify(first) == verify(second):
+        raise ValueError("需要两个不同构建")
+    print("前版", verify(first)["build"], "候选", verify(second)["build"], flush=True)
     env = {**os.environ, "IFGO_HOME": str(home), "PYTHONUTF8": "1"}
     if cold:
         env["UV_CACHE_DIR"] = str(root / "空缓存")
-    for package in (first, second):
-        execute(package, port, env, "--prepare")
+    execute(first, port, env, "--prepare")
+    # 仅对隔离的新包模拟 uv 留下未完成目录和依赖内容残缺两种中断。
+    venv = second / "backend/.venv"
+    venv.mkdir()
+    (venv / "CACHEDIR.TAG").touch()
+    (venv / ".gitignore").write_text("*", encoding="utf-8")
+    execute(second, port, env, "--prepare")
+    for relative in ("Scripts/python.exe", "pyvenv.cfg"):
+        # 只替换测试副本内的文件。uv 可与缓存共享硬链接，不原位截断。
+        damaged = venv / relative
+        placeholder = damaged.with_suffix(".truncated")
+        placeholder.write_bytes(b"")
+        placeholder.replace(damaged)
+        execute(second, port, env, "--prepare")
+        assert damaged.stat().st_size > 0
+    module = venv / "Lib/site-packages/uvicorn/config.py"
+    module.rename(module.with_suffix(".incomplete"))
+    execute(second, port, env, "--prepare")
+    assert module.is_file() and (venv / ".ifgo-build").read_text("utf-8") == verify(second)["build"]
+    print("残缺环境和服务依赖已通过真实 uv 修复", flush=True)
     # 两个包所在目录不同，使用同一绝对根及等价的相对写法。
     relative = {**env, "IFGO_HOME": os.path.relpath(home, first)}
     print("准备完成，后续按离线模式运行", flush=True)
+    if check_offline and ctypes.windll.shell32.IsUserAnAdmin():
+        raise RuntimeError("请在普通权限下验收")
+    if check_offline:
+        input("请在专用验收机断开外网，按回车读取网卡状态。")
+        if not disconnected():
+            raise RuntimeError("仍有活动网卡，不能确认断网")
+    else:
+        print("使用代理及下载限制，物理断网未验证")
+    env.update(UV_OFFLINE="1", PIP_NO_INDEX="1", UV_PYTHON_DOWNLOADS="never",
+               HTTP_PROXY="http://127.0.0.1:1", HTTPS_PROXY="http://127.0.0.1:1")
+    relative.update(env, IFGO_HOME=os.path.relpath(home, first))
     with service(first, port, relative) as call:
         execute(first, port, relative, "--offline", "--backup", success=False)
         assert "复用" in execute(first, port, env, "--offline")
@@ -210,6 +265,8 @@ def exercise(root, cold):
     assert optional.read_text("utf-8") == "keep"
     assert (snapshot / file).read_bytes() == (records / file).read_bytes()
     assert len(list(records.rglob("*.sgf"))) == 1
+    if check_offline and not disconnected():
+        raise RuntimeError("结束时网络已恢复，断网证据不完整")
     print("通过 CPU 应手、终局、整谱、双启动、跨版拒写、暂停、试下、升级及损坏后回退")
 
 
@@ -219,11 +276,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--keep-on-failure", action="store_true", help="失败时保留本轮独立目录、日志和测试数据"
     )
+    parser.add_argument("--previous", type=Path, help="已校验的前一版程序目录")
+    parser.add_argument("--current", type=Path, help="预构建候选目录，可在干净验收机使用")
+    parser.add_argument("--check-offline", action="store_true", help="准备后暂停，检查专用机器网卡状态")
     options = parser.parse_args()
     print("Windows 管理员权限", bool(ctypes.windll.shell32.IsUserAnAdmin()))
     with tempfile.TemporaryDirectory(prefix="如弈 IfGo ") as tmp:
         try:
-            exercise(Path(tmp), options.cold)
+            exercise(Path(tmp), options.cold, options.previous, options.current, options.check_offline)
         except Exception:
             if options.keep_on_failure:
                 diagnostics = Path(tempfile.mkdtemp(prefix="ifgo-failure-")) / "run"

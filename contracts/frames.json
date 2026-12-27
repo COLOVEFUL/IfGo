@@ -529,6 +529,18 @@
             "title": "File",
             "type": "string"
           },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -709,6 +721,18 @@
           "file": {
             "title": "File",
             "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
           },
           "job_id": {
             "minLength": 1,
@@ -957,6 +981,18 @@
             "title": "File",
             "type": "string"
           },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -1160,6 +1196,18 @@
           "file": {
             "title": "File",
             "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
           },
           "job_id": {
             "minLength": 1,
@@ -3119,6 +3167,18 @@
             "title": "Exe",
             "type": "string"
           },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
+          },
           "gpu": {
             "title": "Gpu",
             "type": "boolean"
@@ -3874,6 +3934,18 @@
             "title": "File",
             "type": "string"
           },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -4113,6 +4185,18 @@
           "file": {
             "title": "File",
             "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fingerprint"
           },
           "job_id": {
             "minLength": 1,

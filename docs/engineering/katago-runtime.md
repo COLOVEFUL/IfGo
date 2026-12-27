@@ -35,7 +35,7 @@
 
 ## 子进程与重启
 
-一个常驻 `katago analysis` 进程通过标准输入输出的逐行 JSON 服务行棋、推荐、形势和复盘，启动预热 5 visits。OpenCL 与 TensorRT 都属于 GPU。代码见 [katago.py](../../backend/src/ifgo/katago.py)。
+一个常驻 `katago analysis` 进程通过标准输入输出的逐行 JSON 服务行棋、推荐、形势和复盘，启动预热 5 visits。OpenCL 与 TensorRT 都属于 GPU。[katago.py](../../backend/src/ifgo/katago.py) 负责包和实例管理，`engine_process.py` 负责子进程和查询，`engine_protocol.py` 解析坐标与估值，`engine_policy.py` 负责实战选点。
 
 1. CPU 就绪上限 120 秒，GPU 600 秒。单次查询的 `auto_timeout` 以 60 秒为下限，按后端和 visits 增长。渐进推荐单独监测进展，不能把 GPU 冷启动时限套给推荐流。
 2. `create_subprocess_exec` 设置 `limit=2**22`。高预算 JSON 单行曾超过 135 KB，默认 64 KB 可能令 `readline()` 异常、读取任务提前退出，之后所有查询表现为超时。Windows 开发服务使用单进程，避免 `--reload` 或多 worker 导致不支持异步子进程。

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -192,7 +193,7 @@ def test_exit_keeps_clock_and_scoring_even_after_disconnect(local, tmp_path, sco
 
         local.broadcast = broadcast
         job = asyncio.create_task(asyncio.sleep(60))
-        local.reviews.active["sample"] = {"task": job}
+        local.reviews.active["sample"] = SimpleNamespace(task=job)
         request = asyncio.create_task(post(local.revision))
         await asyncio.wait_for(entered.wait(), 2)
         request.cancel()

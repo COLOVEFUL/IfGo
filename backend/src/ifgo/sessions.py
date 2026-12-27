@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ifgo import runtime, settings
-from ifgo.errors import err_detail, payload_of
+from ifgo import runtime, session_store, settings, turns
+from ifgo.errors import err_detail
 from ifgo.game import (
     MODE_PVP,
     STATUS_ENDED,
@@ -18,9 +17,9 @@ from ifgo.game import (
     GameConfig,
     GameSession,
 )
-from ifgo.katago import Analysis, EngineError
 from ifgo.records.source import _load_record
-from ifgo.rules import BLACK, EMPTY, WHITE, IllegalMove
+from ifgo.rules import BLACK, WHITE, IllegalMove
+from ifgo.session_store import SessionError
 from ifgo.sgf import save_record
 
 if TYPE_CHECKING:
@@ -39,17 +38,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-class SessionError(Exception):
-    def __init__(self, status: int, detail: dict):
-        super().__init__(detail.get("code"))
-        self.status = status
-        self.detail = detail
-
-
-def _required_analysis(value: Analysis | None) -> Analysis:
-    if value is None:
-        raise EngineError(code="engine.exited")
-    return value
+__all__ = ["SessionCoordinator", "SessionError"]
 
 
 class SessionCoordinator:
@@ -121,65 +110,22 @@ class SessionCoordinator:
         return await self.switch(req, saved.restore(), restoring=True)
 
     async def finalize(self) -> None:
-        """先固化终局，再存谱和清理。重启时可以没有活动会话。"""
-        g = self.game
-        store = self.state.recovery
-        if store.pending is None and (
-            not g or g.status != STATUS_ENDED or g.cfg.takeover or self.state.saved_id == g.id
-        ):
-            return
-        try:
-            pending = store.prepare_result(g, runtime.records_dir())
-            path = (self.state.record_writer or save_record)(pending.record, runtime.records_dir())
-            if self.state.saved_id != pending.game_id:
-                self.state.saved_id = pending.game_id
-                self.state.saved_file = path.relative_to(runtime.records_dir()).as_posix()
-                self.state.notify(
-                    {"type": "saved", "path": str(Path("records") / self.state.saved_file)}
-                )
-                log.info("棋谱已保存: %s", path)
-            store.complete_result()
-            self.state.refresh_records()
-        except (OSError, ValueError):
-            log.exception("终局存谱或清理恢复记录失败")
-            store.error = "recovery.save_failed"
+        await session_store.finalize(self, save_record)
 
     def check(self, revision: str | None, *, required: bool = False) -> None:
         if (required or revision is not None) and revision != self.revision:
             raise SessionError(409, err_detail("game.stale"))
 
-    def save(self, g: GameSession, *, required: bool = False) -> Checkpoint | None:
-        try:
-            return self.state.recovery.write(g)
-        except (OSError, ValueError) as exc:
-            log.exception("保存未完棋局失败")
-            if required:
-                raise SessionError(503, err_detail("recovery.save_failed")) from exc
-            self.state.recovery.error = "recovery.save_failed"
-            return None
+    def save(self, g: GameSession, *, required=False) -> Checkpoint | None:
+        return session_store.save(self, g, required=required)
 
     def save_trial(
-        self, game: GameSession, previous: GameSession | None = None, *, required: bool = False
+        self, game: GameSession, previous: GameSession | None = None, *, required=False
     ) -> None:
-        try:
-            self.state.trials.save(game, previous)
-        except (OSError, ValueError) as exc:
-            log.exception("保存试下失败")
-            if required:
-                raise SessionError(503, err_detail("trial.save_failed")) from exc
-            self.state.trials.error = "trial.save_failed"
+        session_store.save_trial(self, game, previous, required=required)
 
     def periodic_save(self, g: GameSession, now: float) -> None:
-        """走时期间记录余时，不使正在等待用户选择的确认失效。"""
-        clock = g.clocks[g.to_play]
-        if (
-            self.game is g
-            and g.status == STATUS_PLAYING
-            and not g.cfg.takeover
-            and not clock.unlimited
-            and now - self.state.recovery.last_write >= (1 if clock.in_byo else 10)
-        ):
-            self.save(g)
+        session_store.periodic_save(self, g, now)
 
     def changed(self, g: GameSession) -> None:
         """在首次让出事件循环前更新版本，避免两个标签页都通过同一次确认。"""
@@ -237,89 +183,10 @@ class SessionCoordinator:
         )
 
     async def ai_move(self) -> None:
-        g = self.game
-        if not g:
-            return
-        task = self.ai_task
-
-        def current() -> bool:
-            # 同一盘悔棋重走也会重新调度，旧任务不能修改新任务的思考状态。
-            return self.game is g and self.ai_task is task
-
-        g.ai_thinking = True
-        self.state.emit_state()
-        try:
-            moves = [(m.color, m.point) for m in g.moves]
-            point, _ana = await self.state.engine.pick_move(
-                moves,
-                g.to_play,
-                g.cfg.difficulty,
-                size=g.board.size,
-                komi=g.cfg.komi,
-                style=g.cfg.ai_style,
-            )
-            if (
-                not current()
-                or not self.needs_move()
-                or moves != [(m.color, m.point) for m in g.moves]
-            ):
-                return
-            if point is None:
-                g.pass_move(g.to_play)
-            else:
-                g.play(g.to_play, point)
-            self.changed(g)
-            await self.state.hints.cancel_stale()
-        except (EngineError, IllegalMove) as e:
-            if not current():
-                return
-            if g.status == STATUS_ENDED:
-                self.changed(g)
-                await self.finalize()
-            log.exception("AI 行棋失败")
-            self.state.notify({"type": "error", "error": payload_of(e)})
-        finally:
-            if current():
-                g.ai_thinking = False
-                self.state.emit_state()
-        # 若点目阶段到来（双停一手），触发自动死活判定
-        if current() and g.status == STATUS_SCORING:
-            await self.auto_scoring()
-
-    # ── 终局自动点目 ─────────────────────────────────────
+        await turns.ai_move(self)
 
     async def auto_scoring(self, expected: GameSession | None = None) -> None:
-        g = self.game
-        if not g or (expected is not None and g is not expected) or g.status != STATUS_SCORING:
-            return
-        revision = self.revision
-
-        def current() -> bool:
-            return self.game is g and g.status == STATUS_SCORING and self.revision == revision
-
-        try:
-            await self.state.engine.ensure_started()
-            if not current():
-                return
-            ana = await self.state.analyze_current(visits=None, territory=True)
-            if not current():
-                return  # 判定期间玩家已"继续对弈"，不拉回点目
-            ana = _required_analysis(ana)
-            dead: set[int] = set()
-            for p, occ in enumerate(g.board.grid):
-                if occ == EMPTY:
-                    continue
-                own = ana.ownership[p]
-                if (occ == BLACK and own < -0.25) or (occ == WHITE and own > 0.25):
-                    dead.add(p)
-            g.enter_scoring(dead)
-        except EngineError:
-            log.exception("自动点目失败")
-            if not current():
-                return
-            g.enter_scoring(set())  # 无引擎时手动点目
-        self.changed(g)
-        self.state.emit_state()
+        await turns.auto_scoring(self, expected)
 
     async def guarded_new_game(self, req: NewGameReq) -> dict:
         """专用入口避免在确认期间服务退回旧协议时无条件创建新局。"""

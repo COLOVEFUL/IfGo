@@ -74,3 +74,27 @@ def test_python_dependency_directions():
                     assert ast.unparse(n.func.value).endswith("sessions"), (name, n.lineno)
         graph[name] = inside
     list(TopologicalSorter(graph).static_order())
+
+
+def test_use_cases_can_run_without_transport():
+    for module in (
+        "runtime",
+        "records/source",
+        "practice",
+        "review/jobs",
+        "session_store",
+        "turns",
+        "engine_protocol",
+        "engine_policy",
+        "engine_process",
+    ):
+        tree = ast.parse((SRC / (module + ".py")).read_text("utf-8"))
+        edges = set(dependencies(tree))
+        modules = {name.split(".")[0] for name in edges}
+        assert not modules.intersection({"fastapi", "starlette"}), module
+        assert "ifgo.transport_errors" not in edges
+        if module.startswith("engine_"):
+            assert "ifgo.katago" not in edges
+        if module in {"engine_protocol", "engine_policy"}:
+            assert "ifgo.engine_process" not in edges
+            assert "subprocess" not in edges

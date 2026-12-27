@@ -10,6 +10,9 @@ import { difficultyLabel } from "../../difficulty";
 import { restoringTrial, restoringGame, gameClocks, savedInfo, trialInfo } from "../../session";
 import type { DeskModel, DeskActions } from "../../screens/menu";
 import Records from "./Records.vue";
+import StorageDialog from "../storage/StorageDialog.vue";
+import StudyDialog from "../study/StudyDialog.vue";
+import { showDialog } from "../../ui/dialog";
 import EnginePanel from "./EnginePanel.vue";
 
 const props = defineProps<{ model: DeskModel; actions: DeskActions }>();
@@ -141,6 +144,12 @@ const label = computed(() => {
     <section class="home-library">
       <div class="library-heading">
         <h2>{{ t("menu.recent") }}</h2>
+        <UiButton id="card-storage" @click="isScreen('menu') && !model.library && showDialog(StorageDialog)">
+          {{ t("space.title") }}
+        </UiButton>
+        <UiButton id="card-study" @click="isScreen('menu') && !model.library && showDialog(StudyDialog)">
+          <Icon name="board" />{{ t("study.title") }}
+        </UiButton>
         <RecordImport v-if="!model.library" screen="menu" button-id="home-import" file-id="home-file" icon />
         <UiButton id="card-records" @click="actions.page(0)">
           <Icon name="records" />{{ t("menu.card_review") }}

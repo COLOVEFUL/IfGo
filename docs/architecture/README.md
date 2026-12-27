@@ -2,13 +2,13 @@
 
 **2026-12-25　试用期决策稿**　|　评审范围为当前工作树　|　规划期 6–12 个月
 
-**实施进度**　2026-12-26，M1–M15 已分批独立验收并归档，M16 跨谱复练暂缓，M17 完成界面组件化，交付记录以 [OpenSpec 验收目录](../../openspec/verification/) 为准。M2–M9 的 3 条要求和 6 个场景已并入正式规格。[实施索引](roadmap.md#实施盘点) · [归档任务](../../openspec/changes/archive/2026-12-25-modernize-playgo-architecture/tasks.md) · [独立验收](../../openspec/verification/2026-12-25-modernize-playgo-architecture/round-7.md) · [M1 归档](../../openspec/changes/archive/2026-12-25-isolate-review-quick-hints/proposal.md)
+**实施进度**　2026-12-27，M1–M24 已按各自范围分批验收归档。M16 和 M18–M24 的实现及实机验收边界见[路线图](roadmap.md)，交付记录以 [OpenSpec 验收目录](../../openspec/verification/) 为准。M2–M9 的 3 条要求和 6 个场景已并入正式规格。[实施索引](roadmap.md#实施盘点) · [归档任务](../../openspec/changes/archive/2026-12-25-modernize-playgo-architecture/tasks.md) · [独立验收](../../openspec/verification/2026-12-25-modernize-playgo-architecture/round-7.md) · [M1 归档](../../openspec/changes/archive/2026-12-25-isolate-review-quick-hints/proposal.md)
 
 Windows 本机普通权限演练通过，干净系统或新账户的对外发行放行另列。详见[交付说明](../engineering/delivery.md)。
 
 ## 建议采用的方案
 
-**保留浏览器、本机 Python 服务和 KataGo，重建三者之间的接口和状态管理。前端首选 Vue 3 + TypeScript 管理界面，保留 Canvas 棋盘。后端按业务模块重新组织，在单进程内明确每类状态的唯一写入者。** [同机试点](pilot.md)后已扩展至棋桌、棋谱库、引擎、对局、复盘和设置。见[界面边界](../engineering/ui.md)与[本机性能样本](../engineering/performance.md)。SQLite 仍为跨谱学习数据的设计候选。本文保留当初选型的估算和取舍。
+**保留浏览器、本机 Python 服务和 KataGo，重建三者之间的接口和状态管理。前端首选 Vue 3 + TypeScript 管理界面，保留 Canvas 棋盘。后端按业务模块重新组织，在单进程内明确每类状态的唯一写入者。** [同机试点](pilot.md)后已扩展至棋桌、棋谱库、引擎、对局、复盘和设置。见[界面边界](../engineering/ui.md)与[本机性能样本](../engineering/performance.md)。跨谱复练使用 SQLite 单独保存主动收藏的题面、答案版本与历史。SGF、恢复文件与可重建的索引仍独立保管。本文保留当初选型的估算和取舍。
 
 做这次改造的理由可以从一手棋看清。在测试中，棋手打开新谱看见的落点是 **E5**，软件却沿用了旧谱 **D6** 的胜率，把本应显示的「恶手」评成「缓手」。现有 442 个 Python 测试和 24 个 Node 测试全部通过，仍遗漏了这条跨端路径。问题发生在文件版本、缓存和页面的交接处。[复现记录](evidence.md#quick-hint)使用可辨认的模拟数值，覆盖真实页面与快搜接口。
 
@@ -52,7 +52,7 @@ flowchart LR
 - **用户与用途**　主要服务个人业余棋手。以对弈、定位关键手、独立重下和日后再练串联产品。保留研究模式，不把每次复盘强制变成答题。
 - **使用边界**　Windows 为目标环境，浏览器可长期作为主入口，多个标签共享一盘活动棋。首次安装允许联网，准备完成后核心流程可断网。先满足自己和少量棋友的分发与回退。
 - **投资原则**　可以大改，优先可维护性和可验证性。试用阶段允许接口、内部模块、缓存和安装结构重做。成套更新前后端，可直接去掉旧接口分支。未完局、SGF 与主动保存的练习属于用户数据，升级前须有备份与恢复路径。
-- **范围限制**　没有云账号、联机对弈、移动端和公共平台的近期要求。错题复练用于检验设计，须经小规模试用再决定正式投资。此文不改变任何现行行为，后续改变既有规格时单独立项。
+- **范围限制**　没有云账号、联机对弈、移动端和公共平台的近期要求。错题复练已按确认的试用需求实施，长期投入继续参考实际使用情况。后续改变既有规格时单独立项。
 
 ## 从零比较整套方案
 

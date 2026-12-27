@@ -32,7 +32,7 @@
 
 ## 搜索生命周期
 
-[HintService](../../backend/src/ifgo/hints.py) 对同一搜索直接调用 [KataGoEngine.analyze](../../backend/src/ifgo/katago.py)。`reportDuringSearchEvery=0.25` 在同一棵树上连续报告，`timeout=None` 取消 Python 总时限，`maxTime=1e20` 避免配置文件截断搜索。此路径不走重启自愈。设计参考本机 Just Go 日志中的连续 `kata-analyze`，实现使用 [KataGo Analysis Engine 协议](https://github.com/lightvector/KataGo/blob/v1.19.0/docs/Analysis_Engine.md)，未复制 Just Go 代码。
+[HintService](../../backend/src/ifgo/hints.py) 对同一搜索直接调用 [KataGoEngine.analyze](../../backend/src/ifgo/engine_process.py)。`reportDuringSearchEvery=0.25` 在同一棵树上连续报告，`timeout=None` 取消 Python 总时限，`maxTime=1e20` 避免配置文件截断搜索。此路径不走重启自愈。设计参考本机 Just Go 日志中的连续 `kata-analyze`，实现使用 [KataGo Analysis Engine 协议](https://github.com/lightvector/KataGo/blob/v1.19.0/docs/Analysis_Engine.md)，未复制 Just Go 代码。
 
 | 层级 | 首批等待 | 首批以后 | 关键条件 |
 | --- | --- | --- | --- |
@@ -133,7 +133,7 @@ N−1 与 N+1 共同使用 [review-quick.ts](../../frontend/src/review-quick.ts)
 
 WS 整谱帧以 `job` 携带文件、版本、任务标识、序号和 N+1 进度。前端 `features/review/state.ts` 只追加连续局面，陌生任务、缺号与重连触发快照。结束时按加载序号、文件与版本重新确认来源，只替换分析投影。并行返回的旧详情不能打断新任务的快照核对。版本变化不合并。控制请求失败时，已接纳的作业和进度仍然有效。迟到响应不改变其他页面已确认的任务状态，可用只读快照核对。`/api/review/practice` 答题返回 JSON，推演返回 NDJSON。推荐到 `thinking=false`，推演到 `done=true` 或错误帧结束。取消不制造终态，缺少末帧不当作完整结果。
 
-`contracts.py` 的 HTTP、事件与逐行模型生成根目录 `contracts/` 和 `frontend/src/generated/` 的类型、运行时检查和协议版本。协议 4 的开局与交接返回完整棋局和会话版本。发布时同步 `settings.PROTOCOL` 和 `tools/launch.py`。在 frontend 运行 `npm run contracts` 更新，`npm run contracts:check` 检查漂移。`contracts/examples.json` 是对固定 3 路谱执行控制、快搜、整谱广播与变化图的去标识样本，两端测试共用。新增协议优先声明模型，展示态与传输态分开。
+`wire/` 按会话、引擎、复盘及事件分组，`contracts.py` 统一导出。对应 HTTP、事件与逐行模型生成根目录 `contracts/` 和 `frontend/src/generated/` 的类型、运行时检查和协议版本。协议 4 的开局与交接返回完整棋局和会话版本。发布时同步 `settings.PROTOCOL` 和 `tools/launch.py`。在 frontend 运行 `npm run contracts` 更新，`npm run contracts:check` 检查漂移。`contracts/examples.json` 是对固定 3 路谱执行控制、快搜、整谱广播与变化图的去标识样本，两端测试共用。新增协议优先声明模型，展示态与传输态分开。
 
 复盘推荐以本次打开的棋谱和手数标记在途订阅。切换语言只重绘游标，不发送写请求。等待首报时原位导航和「只看当前手」复用同一推荐流，换谱、换手、重启引擎、离页和关闭推荐会释放旧订阅。`review_subscription` 用真实浏览器挂起首报，检查请求数与取消信号。
 
@@ -154,7 +154,7 @@ KataGo 进度和终态都要核对查询手数、行棋方、估值及归属。�
 `analysis_queue.Scheduler` 与单个 KataGo 实例同寿命。正常配置有 2 个分析槽。持续深化最多占一个，另外一个可以执行实战、形势、快搜、练习、变化或整谱。两个槽都忙时在应用层等待，已有工作可正常结束。每次出队优先实战 100，其次交互 0，最后整谱 −100。同级按进入顺序，连续四次越过最早可执行者后让其先执行一次。等待至多 32 项，非实战最多使用前 31 位。饱和返回 `engine.queue_full`，短查询排队超时返回 `engine.queue_timeout`，不据此重启。空槽不会因排着长流而拒绝可执行的短任务。
 
 - 已经启动的长流仍按首报和进展截止时间退出。两个页面请求不同长期搜索时，第二个可能在 30 秒内等不到首报。先关闭不用的推荐再试。同位置共享一次深化，关闭单个页面不影响其他订阅者。
-- 短查询只共享相同实际实例、用途、来源和参数的在途任务。原谱快搜用规范路径、字节版本、手数和预算，已绑定完整前缀。对局用 `position_id` 和用途、预算。上手补算、练习与变化另按完整着法、摆子、行棋方、路数、贴目、预算与来源隔开。每个消费者独立做最后校验。全部离开才取消未结束的计算。`runtime.serve_query` 仅替只读短查询转发请求体并监听断连，练习也按规范库内路径共享。走棋、存盘和换局不走这个取消入口。切引擎时关闭旧队列，排队请求不能触发另一次重启。
+- 短查询只共享相同实际实例、用途、来源和参数的在途任务。原谱快搜用规范路径、字节版本、手数和预算，已绑定完整前缀。对局用 `position_id` 和用途、预算。上手补算、练习与变化另按完整着法、摆子、行棋方、路数、贴目、预算与来源隔开。每个消费者独立做最后校验。全部离开才取消未结束的计算。`asgi.serve_query` 仅替只读短查询转发请求体并监听断连，练习也按规范库内路径共享。走棋、存盘和换局不走这个取消入口。切引擎时关闭旧队列，排队请求不能触发另一次重启。
 - 取消已发送的查询仍会向引擎请求终止。至多保存 64 个最近取消的随机编号以观察迟到终态。取消发出到最后一条响应的间隔不代表引擎实际停止时刻。
 
 ### 使用与隐私
@@ -170,3 +170,9 @@ KataGo 进度和终态都要核对查询手数、行棋方、估值及归属。�
 | `late` | 终止请求到迟到终态，无响应时不虚构数据 |
 
 `POST /api/diagnostics/render` 仅在开启时接受最近 60 秒发出的推荐首报编号，每个编号只接受一次，最多暂存 128 个。浏览器读数不能改变搜索、缓存、棋局与评级。前后台各用独立单调时钟。浏览器后台标签、重用缓存或取消时可以缺少渲染样本。参见[性能复测](performance.md)。
+
+## 分析来源与整谱复用
+
+引擎在启动前和就绪后分别于线程中读取实际程序、主模型和配置，核对内容摘要。结合版本、后端、覆盖参数、规则和归属查询生成 `fingerprint`。不包含安装路径、日志目录和随机实例号。若无法核对，实时功能仍可用，整谱任务报错并保护已有结果。修改额外查询参数时须同步调整 `provenance.analysis_id` 的输入或格式版本。
+
+整谱元数据、断点、进度、练习与推演核对同一指纹。已有文件仍按原条件决定能否显示，缺少指纹不得据此跳过搜索、接续断点或追加其他着手的评分。原始实战和一选仍可按已冻结的估计查看。先前端到端样例中的重复字母是固定测试值。

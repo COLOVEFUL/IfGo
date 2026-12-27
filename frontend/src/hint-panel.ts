@@ -1,3 +1,6 @@
+import { coordName } from "./domain/format";
+import { fillPreview, rowLabel, type HintLabels } from "./features/hints/display";
+export type { HintLabels } from "./features/hints/display";
 /** 对局和复盘共用的最近落子设置、推荐列表和只读变化图。 */
 import { hintProgress, readAnalysis } from "./api";
 import { badge } from "./board-art";
@@ -15,9 +18,8 @@ import {
   winrateChange,
 } from "./hint-style";
 import { errText, t } from "./i18n";
-import { coordName } from "./domain/format";
 import { toast } from "./ui/dialog";
-import { assessMove, topPick, type Assessment } from "./move-grade";
+import { assessMove, topPick } from "./move-grade";
 import type { PlayedMove, PositionHints, VariationMove } from "./types";
 
 function readChoice(key: string, options: number[]): number {
@@ -45,28 +47,6 @@ type Source = { file: string; record_version?: string } | { game_id: string; pos
 type Variation = Exclude<import("./types").VariationLine, { error: unknown }>;
 type DisplayHints = PositionHints & { played?: PlayedMove };
 type Selection = number | "played";
-
-export type HintLabels = Record<string, ReturnType<typeof rowLabel>>;
-function rowLabel(
-  point: number | null,
-  size: number,
-  color: number,
-  after: number | null,
-  before: number | null,
-  result: Assessment | null,
-  pending = false,
-) {
-  const value = before === null || after === null ? "—" : winrateChange(before, after, color);
-  return {
-    coordinate: point == null ? t("rv.pass_move") : coordName(point, size),
-    grade: result?.grade ?? "",
-    gradeLabel: result ? t(`hint.grade_${result.grade}`) : pending ? "…" : "—",
-    loss: result?.byPoints ? t("hint.points_lost", { points: result.pointLoss.toFixed(1) }) : "",
-    rate: after === null ? "—" : rateText(after, color),
-    delta: value,
-    sign: value.startsWith("+") ? "gain" : value.startsWith("−") ? "loss" : "",
-  };
-}
 
 export class HintPanel {
   private section: HTMLElement;
@@ -263,22 +243,9 @@ export class HintPanel {
   update(hint: DisplayHints | null, message = "", busy = false): void {
     this.latest = hint;
     if (this.snapshot && hint) {
-      // 冻结根胜率、候选和主线，只允许尚在等待的上一手和原谱结果补齐。
-      if (
-        this.snapshot.previous?.before === "pending" &&
-        hint.previous &&
-        hint.previous.before !== "pending" &&
-        hint.move_count === this.snapshot.move_count
-      ) {
-        this.snapshot.previous = hint.previous;
-        this.showPrevious(this.snapshot);
-      }
-      const played = this.snapshot.played;
-      if (played?.winrate_black === null && hint.played?.n === played.n) {
-        const { winrate_black, score_lead_black, failed, source } = hint.played;
-        this.snapshot.played = { ...played, winrate_black, score_lead_black, failed, source };
-        this.showPlayed(this.snapshot);
-      }
+      const filled = fillPreview(this.snapshot, hint);
+      if (filled.previous) this.showPrevious(this.snapshot);
+      if (filled.played) this.showPlayed(this.snapshot);
       this.showBasis(this.snapshot);
       this.onDisplay?.(this.snapshot);
       return;

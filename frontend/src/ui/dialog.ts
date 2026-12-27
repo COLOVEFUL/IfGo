@@ -59,7 +59,7 @@ document.addEventListener(
       closeDialog();
     }
     if (event.key !== "Tab") return;
-    const items = [...dialog.querySelectorAll<HTMLElement>("button, input, select, summary")].filter(
+    const items = [...dialog.querySelectorAll<HTMLElement>('button, input, select, summary, canvas[tabindex="0"]')].filter(
       (e) => !e.matches(":disabled") && e.getClientRects().length,
     );
     const i = items.indexOf(document.activeElement as HTMLElement);

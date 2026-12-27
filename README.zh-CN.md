@@ -182,6 +182,8 @@
 刷新并显示计算中或失败提示，旧局面或旧棋谱的延迟结果会被丢弃。切换语言保留
 棋盘尺寸与当前局面。
 
+整谱分析会核对引擎程序、模型内容与搜索配置。升级后旧曲线可能暂时保留，来源变化或缺失会触发重新分析。条件不匹配时不为新的练习选择补分。
+
 ## 📄 License
 
 - **IfGo 自身代码**（本仓库中除下载产物外的全部内容）：**MIT**，见
@@ -235,11 +237,13 @@
 │   │   ├── game.py         权威对局状态机：轮转、双方时钟、读秒次数、
 │   │   │                   悔棋语义、点目流程（试下仅手动点目，
 │   │   │                   拒绝结果可无损返回对弈）
-│   │   ├── katago.py       KataGo analysis 引擎封装：子进程生命周期、
-│   │   │                   JSON 行协议、视角钉死为黑方
-│   │   │                   （reportAnalysisWinratesAs=BLACK，胜率/目差/
-│   │   │                   归属天然黑方视角，无需翻转）、
-│   │   │                   段级位 = 快速估计 / Human SL；最强 = 主模型搜索
+│   │   ├── katago.py             引擎包选择、启动回落与重试
+│   │   ├── engine_process.py     KataGo 子进程及搜索调度
+│   │   ├── engine_protocol.py    逐行报告校验、坐标和黑方视角
+│   │   ├── engine_policy.py      快速、人类棋风与最高档选点
+│   │   ├── wire/                 HTTP、WebSocket 和分析流模型
+│   │   ├── study/                版本化错题、排期与历史
+│   │   ├── storage_usage.py      本地用量和分析清理
 │   │   ├── variations.py   只读重放推荐主线，按需续算和逐批返回变化图
 │   │   ├── main.py            FastAPI 工厂及路由装配
 │   │   ├── api/               HTTP 和 WS 接入
@@ -287,7 +291,7 @@
    再次校验轮次（悔棋/新对局的竞态不会污染棋局），随后正常落子
 5. 推荐/形势为 GET 查询，缓存以**完整着法序列**为键——悔棋重下自动失效
 
-### 坐标系（真实踩坑点，见 katago.py / sgf.py）
+### 坐标系（真实踩坑点，见 engine_protocol.py / sgf.py）
 
 | 表示 | 原点 | 说明 |
 |---|---|---|
@@ -327,7 +331,8 @@ N 为目标前缀手数。请求必传棋谱详情的版本，响应附实际版
 REST：`GET /api/state` · `POST /api/game/new|move|pass|resign|undo|dead-stones|confirm-score` ·
 `GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` ·
 `GET /api/review/hint` · `GET /api/game/hint/stream` · `GET /api/review/hint/stream?file&moves&record_version`（NDJSON）· `POST /api/hint/variation`（NDJSON）· `POST /api/review/takeover` ·
-`GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit`
+`GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit` ·
+`POST /api/storage/usage|clear` · `GET /api/study/cards|question|history|export` · `POST /api/study/exercises|attempts|retry|manage|import`
 
 WS `/ws` 事件：`state`、`clocks`、`engine`、`download`、`saved`、
 `review_progress|done|error`、`error`、`exiting`。
@@ -368,6 +373,20 @@ WS `/ws` 事件：`state`、`clocks`、`engine`、`download`、`saved`、
 - 其他开源组件及许可证清单：
   [docs/licenses/THIRD-PARTY-NOTICES.md](docs/licenses/THIRD-PARTY-NOTICES.md)
 
+## 本地数据
+
+棋桌的「本地数据」显示棋谱和模型目录，以及原谱、完整分析、分析断点、学习库和模型的占用。可以单独预览并确认清理完整分析或断点。清理后重新打开该谱会重新分析。请先结束仍在运行或暂停的整谱任务。无法确认来源的文件会保留。
+
+「导出偏好」包含本浏览器保存的语言、棋具、音效、缩放、最近手数、变化图长度和开局预设（含姓名）。导入时先校验，在确认后替换这些设置并刷新页面。计时中的棋局继续走时。迁移棋谱、存档与错题请另用本机备份。
+
+## 跨谱错题复练
+
+在原谱揭晓关键手后选择「收藏这手」。若使用旧分析，先等当前版本分析完成后重新打开题目。回到棋桌打开「错题复练」，在「全部题目」提前练习或等 24 小时进入「今天再练」。点击交叉点，或聚焦棋盘后按方向键选点、回车提交。练习期间后台实战仍会走时。
+
+一选和好手依次间隔 3、7、14 天，其他已评分选择次日复习。揭晓与未评分不改变排期。原谱移除后仍可答题。新落点需要相同的分析条件才能补评。重算另存版本，手动启用后独立记录。归档后可恢复，永久删除会移除本题全部版本和记录。
+
+「备份与迁移」导出的 JSON 包含题面所需的原局前缀和历史，只能导入空题库。程序退出后 `start.bat --backup` 同时备份学习库。恢复到新目录时可单选 `--only study`。
+
 ## 🚀 启动步骤
 
 ### 环境要求
@@ -400,7 +419,7 @@ start.bat --check-backup "D:\备份\20261225-120000-abcd1234"
 start.bat --restore "D:\备份\20261225-120000-abcd1234" --target "D:\恢复副本" --only records saves
 ```
 
-用第一条命令输出的实际备份路径替换示例。恢复只写入尚不存在的新目录。省略 `--only` 恢复全部，`records` 包括 SGF 与续看位置，`saves` 包括未完局、试下和待保存终局，`settings` 是引擎选择。浏览器本地偏好、模型和计算缓存不在备份内。检查副本后可将发行版 `IFGO_HOME` 指向新目录。保留旧目录以便回退。
+用第一条命令输出的实际备份路径替换示例。恢复只写入尚不存在的新目录。省略 `--only` 恢复全部，`records` 包括 SGF 与续看位置，`saves` 包括未完局、试下和待保存终局，`settings` 是引擎选择，`study` 是完整的本地错题库。浏览器本地偏好、模型和计算缓存不在备份内。检查副本后可将发行版 `IFGO_HOME` 指向新目录。保留旧目录以便回退。
 
 网页写操作和 WS 必须来自同一本机地址，外部网页或缺失 Origin 的写入会被拒绝。
 
@@ -518,3 +537,5 @@ AI 响应慢时，打开棋桌的引擎管理，选择**本机诊断**。可记�
   及贡献者的引擎与训练基础设施
 - 网络由 [KataGo 分布式训练](https://katagotraining.org/)社区训练
 - IfGo 为独立项目，与 KataGo 无隶属关系
+
+如果准备被中断或安装目录剩余不足 128 MiB，释放空间后在新程序目录执行 `start.bat --prepare`，成功后再运行 `start.bat --offline`。保留上一版目录便于回退。

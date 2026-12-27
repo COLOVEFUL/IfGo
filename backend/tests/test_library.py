@@ -8,6 +8,7 @@ import threading
 
 from ifgo import library
 from ifgo.library import RecordIndex
+from ifgo.review.jobs import ReviewJob
 
 
 def test_paged_index_change_cursor_and_persistence(tmp_path, monkeypatch):
@@ -124,7 +125,8 @@ def test_only_valid_complete_results_count_in_catalog(tmp_path):
         raw = b"(;SZ[9])"
         file.write_bytes(raw)
         digest = hashlib.sha256(raw).hexdigest()
-        jobs = {file.name: {"version": digest, "status": "done"}}
+        job = ReviewJob(file.name, digest, 0, 0, 1, "done", asyncio.Event())
+        jobs = {file.name: job}
         index = RecordIndex(tmp_path)
         point = {
             "n": 0,
@@ -158,6 +160,12 @@ def test_only_valid_complete_results_count_in_catalog(tmp_path):
             await index.close()
             info = index.page(0, 30, jobs)["items"][0]
             assert info["analysis_status"] == ("none" if overrides else "done")
+        job.status = "running"
+        assert index.page(0, 30, jobs)["items"][0]["analysis_status"] == "running"
+        job.version = "other"
+        assert index.page(0, 30, jobs)["items"][0]["analysis_status"] == "none"
+        job.status = "done"
+        job.version = digest
         cache.unlink()
         index.start(force=True)
         await index.close()
@@ -235,5 +243,101 @@ def test_temporary_absence_during_other_cursor_update(tmp_path):
         idx.start()
         await idx.close()
         assert {r["file"]: r["cursor"] for r in idx.rows} == {"a.sgf": 2, "b.sgf": 1}
+
+    asyncio.run(run())
+
+
+def test_incremental_ranking_matches_full_order(tmp_path, monkeypatch):
+    def compare(index):
+        def recent(file):
+            item = index.entries[file]
+            pos = index.views.get(file, {})
+            t = pos["time"] if pos.get("version") == item["version"] else 0
+            return max(t, item["sig"][0]), file
+
+        names = sorted((k for k, e in index.entries.items() if e["item"]), key=recent, reverse=True)
+        pages = [index.page(i, 13, {})["items"] for i in range(0, len(names), 13)]
+        assert [r["file"] for page in pages for r in page] == names
+        assert len(index._rank) == len(index._order) == len(names)
+        assert index.invalid == len(index.entries) - len(names)
+
+    async def run():
+        idx = RecordIndex(tmp_path)
+        for n in range(157):
+            f = tmp_path / f"{n}.sgf"
+            f.write_bytes(b"(;SZ[9];B[aa])" if n % 12 else b"bad")
+            os.utime(f, (100000, 100000))
+        idx.start()
+        await idx.close()
+        compare(idx)
+        calls = []
+        original = idx._update_rows
+
+        def track(batch):
+            calls.append(len(batch))
+            original(batch)
+
+        monkeypatch.setattr(idx, "_update_rows", track)
+        idx.start(force=True, verify=True)
+        await idx.close()
+        assert calls == []
+        for n in [5, 65, 33, 5]:
+            key = f"{n}.sgf"
+            assert idx.remember(key, idx.entries[key]["version"], 1)
+            compare(idx)
+        assert calls == [1] * 4
+        for n in range(32):
+            (tmp_path / f"{n}.sgf").unlink()
+        (tmp_path / "65.sgf").rename(tmp_path / "65b.sgf")
+        (tmp_path / "36.sgf").write_bytes(b"(;SZ[9])")
+        (tmp_path / "33.sgf").write_bytes(b"bad")
+        idx.start(force=True, verify=True)
+        await idx.close()
+        compare(idx)
+        fresh = RecordIndex(tmp_path)
+        fresh.start()
+        await fresh.close()
+        compare(fresh)
+        assert fresh.rows == idx.rows
+
+    asyncio.run(run())
+
+
+def test_remember_during_initial_inventory(tmp_path, monkeypatch):
+    async def run():
+        for i in range(95):
+            (tmp_path / f"{i}.sgf").write_bytes(b"(;SZ[9];B[aa])" if i < 90 else b"bad")
+        seed = RecordIndex(tmp_path)
+        seed.start()
+        await seed.close()
+        previous = library._inventory
+        started, release = threading.Event(), threading.Event()
+
+        def slow(root):
+            started.set()
+            assert release.wait(5)
+            return previous(root)
+
+        monkeypatch.setattr(library, "_inventory", slow)
+        current = RecordIndex(tmp_path)
+        current.start()
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            assert current.remember("0.sgf", seed.entries["0.sgf"]["version"], 1)
+            await current.flush()
+        finally:
+            release.set()
+        await current.close()
+        for again in (False, True):
+            if again:
+                current.start(force=True, verify=True)
+                await current.close()
+            assert current.invalid == 5
+            assert current.scanned == 95
+            assert current.rows[0]["file"] == "0.sgf"
+            assert current.rows[0]["cursor"] == 1
+            names = [r["file"] for i in range(0, 90, 30) for r in current.page(i, 30, {})["items"]]
+            assert len(names) == 90
+            assert len(set(names)) == 90
 
     asyncio.run(run())

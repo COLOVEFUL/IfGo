@@ -235,6 +235,7 @@ export class Practice {
       file: record.file,
       record_version: record.record_version,
       n: item.n,
+      fingerprint: data.fingerprint,
       model: data.model,
       backend: data.backend,
       visits: data.visits,
@@ -358,6 +359,9 @@ export class Practice {
               : "—";
       renderView(
         h(PracticeAnswer, {
+          collect: data.fingerprint ? () => command("/api/study/exercises", {
+            ...request, point: item.point,
+          }) : undefined,
           before: rateText(item.before.winrate_black, item.color),
           rows: [
             {

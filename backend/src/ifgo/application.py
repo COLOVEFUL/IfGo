@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         GameSession,
     )
     from ifgo.library import RecordIndex
+    from ifgo.study.store import StudyStore
 
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ class AppState:
         self._terr_cache: tuple[tuple, Analysis] | None = None
         self.quick_cache = ReviewQuickCache()
         self.reviews = ReviewJobs(self)
+        self.study: StudyStore | None = None
         self.library: RecordIndex | None = None
 
     async def engine_changed(self):

@@ -2,12 +2,31 @@
 import UiButton from "../../ui/UiButton.vue";
 import { t } from "../../i18n";
 
-defineProps<{
+import { ref } from "vue";
+import { errText } from "../../i18n";
+const saved = ref(false);
+const pending = ref(false);
+const problem = ref("");
+const props = defineProps<{
+  collect?: () => Promise<unknown>;
   before: string;
   details: string;
   source: string;
   rows: { name: string; point: string; delta: string | null; loss?: string }[];
 }>();
+async function save() {
+  if (!props.collect || saved.value || pending.value) return;
+  pending.value = true;
+  problem.value = "";
+  try {
+    await props.collect();
+    saved.value = true;
+  } catch (e) {
+    problem.value = errText(e);
+  } finally {
+    pending.value = false;
+  }
+}
 </script>
 
 <template>
@@ -34,6 +53,10 @@ defineProps<{
     <UiButton data-line="played">{{ t("practice.played_line") }}</UiButton>
     <UiButton data-line="top">{{ t("practice.best_line") }}</UiButton>
   </div>
+  <UiButton id="study-collect" v-if="collect" :disabled="saved || pending" @click="save">
+    {{ t(saved ? "study.saved" : pending ? "study.wait" : "study.collect") }}
+  </UiButton>
+  <small v-if="problem" role="alert">{{problem}}</small>
   <div id="practice-steps" hidden></div>
   <UiButton id="practice-plain">{{ t("practice.solo") }}</UiButton>
   <UiButton id="practice-pair">{{ t("practice.dual") }}</UiButton>

@@ -27,6 +27,7 @@ from ifgo.records.source import (
 )
 from ifgo.review.jobs import ReviewReq  # noqa: TC001
 from ifgo.rules import opponent
+from ifgo.transport_errors import map_failures
 from ifgo.variations import variation_stream
 
 if TYPE_CHECKING:
@@ -60,13 +61,16 @@ class ReviewAPI:
             "/snapshot", response_model=ReviewControlReply, response_model_exclude_unset=True
         )(self.review_snapshot)
 
+    @map_failures
     async def review_analyze(self, req: ReviewReq):
         return await self.current().reviews.submit(req)
 
+    @map_failures
     async def review_snapshot(self, file: str, record_version: str, response: Response):
         response.headers["Cache-Control"] = "no-store"
         return await self.current().reviews.get(file, record_version)
 
+    @map_failures
     async def review_hint_stream(
         self, file: str, moves: int, record_version: str
     ) -> StreamingResponse:
@@ -102,6 +106,7 @@ class ReviewAPI:
             raise HTTPException(503, err_detail("engine.exited"))
         return settings.HINT_VISITS if engine.is_gpu else settings.HINT_VISITS_CPU
 
+    @map_failures
     async def review_hint(
         self, file: str, moves: int, record_version: str, response: Response
     ) -> dict:
@@ -145,6 +150,7 @@ class ReviewAPI:
         response.headers["Cache-Control"] = "no-store"
         return data
 
+    @map_failures
     async def practice(self, req: PracticeReq) -> dict | StreamingResponse:
         state = self.current()
         pinned = state.engine.engine
@@ -152,7 +158,8 @@ class ReviewAPI:
         if version != req.record_version or req.n > len(sgf.moves):
             raise HTTPException(409, err_detail("record.stale"))
         req = req.model_copy(update={"file": _record_key(path)})
-        data = state.reviews.active.get(req.file, {}).get("analysis")
+        job = state.reviews.active.get(req.file)
+        data = job.analysis if job else None
         if not req.matches(data, sgf.size**2):
             # 重算期间旧完整缓存仍可匹配原题；两者都不符时禁止静默改题。
             data = await asyncio.to_thread(_read_review_analysis, path, sgf)
@@ -168,7 +175,14 @@ class ReviewAPI:
         if req.point != first:
             raise HTTPException(409, err_detail("practice.unavailable"))
         engine = state.engine.engine
-        if not engine or engine.model.name != req.model or engine.backend != req.backend:
+        if (
+            not engine
+            or not req.fingerprint
+            or engine.fingerprint != req.fingerprint
+            or engine.model.name != req.model
+            or engine.backend != req.backend
+            or settings.review_visits(is_gpu=engine.is_gpu) != req.visits
+        ):
             raise HTTPException(409, err_detail("practice.unavailable"))
         return StreamingResponse(
             variation_stream(

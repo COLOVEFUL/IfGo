@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -154,6 +155,8 @@ def prepare(identity, offline, force, rebuild=False):
     exe = env / "Scripts/python.exe"
     marker = env / ".ifgo-build"
     source = identity == SOURCE
+    if env.is_symlink() or env.resolve() != env.absolute():
+        raise ValueError("运行环境须位于安装目录内")
     if source and (rebuild or not source_page_ready()):
         if offline:
             raise ValueError("请联网构建前端")
@@ -162,15 +165,29 @@ def prepare(identity, offline, force, rebuild=False):
         select_node()
         for args in (["ci", "--no-audit", "--no-fund"], ["run", "build"]):
             subprocess.run([*command("npm"), *args], cwd=ROOT / "frontend", check=True)
-    ready = exe.is_file() and marker.is_file() and marker.read_text("utf-8") == identity["build"]
+    try:
+        ready = exe.is_file() and marker.read_text("utf-8") == identity["build"]
+    except (OSError, UnicodeError):
+        ready = False
     if not ready or force:
         if offline:
             raise ValueError("请先联网执行 start.bat --prepare")
         marker.unlink(missing_ok=True)
+        # 给安装和临时文件留出空间。真实写入仍可能失败，最后才允许离线启动。
+        if shutil.disk_usage(back).free < 128 * 1024 * 1024:
+            raise ValueError("安装目录剩余空间不足 128 MiB，请释放空间后重新准备")
+        # uv sync 会拒绝不完整的环境目录。保留原文件，修补中断的解释器与元数据。
+        repair = not source and env.exists()
+        if repair:
+            subprocess.run(
+                ["uv", "venv", "--allow-existing", "--python", "3.12", str(env)],
+                check=True, cwd=back,
+            )
         subprocess.run(
             [
                 "uv",
                 "sync",
+                *(["--reinstall"] if repair else []),
                 "--locked",
                 "--python",
                 "3.12",
@@ -179,8 +196,13 @@ def prepare(identity, offline, force, rebuild=False):
             check=True,
             cwd=back,
         )
-        subprocess.run([exe, "-B", "-I", "-c", "import ifgo.main"], check=True, cwd=back)
-        marker.write_text(identity["build"], encoding="utf-8")
+        subprocess.run([exe, "-B", "-I", "-m", "ifgo", "--help"], check=True, cwd=back)
+        pending = marker.with_name(".ifgo-build.tmp")
+        with pending.open("w", encoding="utf-8") as stream:
+            stream.write(identity["build"])
+            stream.flush()
+            os.fsync(stream.fileno())
+        pending.replace(marker)
     return exe
 
 
@@ -197,7 +219,7 @@ def main():
     operation.add_argument("--check-backup", type=Path)
     operation.add_argument("--restore", type=Path)
     parser.add_argument("--target", type=Path)
-    parser.add_argument("--only", nargs="+", choices=["records", "saves", "settings"])
+    parser.add_argument("--only", nargs="+", choices=["records", "saves", "settings", "study"])
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         raise ValueError("无效端口")

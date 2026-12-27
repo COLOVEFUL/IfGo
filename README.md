@@ -308,6 +308,8 @@ first trial move. **AI hint** shows win rates for the side to move and refreshes
 as you navigate. Loading and error messages reflect the current position.
 Switching languages preserves the board size and position.
 
+Full reviews check the engine binary, model contents and search settings. Older curves may stay visible during recalculation. A missing or changed fingerprint triggers a new analysis and prevents scoring new choices against a different setup.
+
 ## 📄 License
 
 - **IfGo's own code** (everything in this repository except downloaded
@@ -364,11 +366,13 @@ Switching languages preserves the board size and position.
 │   │   ├── game.py         Authoritative game state machine: turn order, per-player
 │   │   │                   clocks, byo-yomi periods, undo semantics, scoring flow
 │   │   │                   (manual scoring only in review variations)
-│   │   ├── katago.py       KataGo **analysis engine** wrapper: subprocess lifecycle,
-│   │   │                   JSON-line protocol, perspective pinned to Black
-│   │   │                   (reportAnalysisWinratesAs=BLACK — winrate/scoreLead/
-│   │   │                   ownership arrive black-viewpoint, no flipping),
-│   │   │                   ranks = Human SL policy; Maximum = main-model search
+│   │   ├── katago.py             Engine selection, fallback and retry
+│   │   ├── engine_process.py     KataGo process and query scheduling
+│   │   ├── engine_protocol.py    Reports, coordinates and Black perspective
+│   │   ├── engine_policy.py      Quick, Human SL and maximum-strength play
+│   │   ├── wire/                 HTTP, WebSocket and analysis types
+│   │   ├── study/                Versioned exercises, scheduling and history
+│   │   ├── storage_usage.py      Local usage and analysis cleanup
 │   │   ├── variations.py   Replay candidate lines and stream additional replies
 │   │   ├── main.py            FastAPI factory and route assembly
 │   │   ├── api/               HTTP and WebSocket endpoints
@@ -421,7 +425,7 @@ Switching languages preserves the board size and position.
 5. Hints / territory are `GET` queries with a cache keyed by the full move
    sequence — undo-and-replay correctly invalidates it.
 
-### Coordinate systems (a real pitfall, handled in `katago.py` / `sgf.py`)
+### Coordinate systems (a real pitfall, handled in `engine_protocol.py` / `sgf.py`)
 
 | Representation | Origin | Notes |
 |---|---|---|
@@ -471,7 +475,8 @@ the pick's coordinates, win rate and lead. A pass has a `null` point.
 REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|dead-stones|confirm-score` ·
 `GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` ·
 `GET /api/review/hint` · `GET /api/game/hint/stream` · `GET /api/review/hint/stream?file&moves&record_version` (NDJSON) · `POST /api/hint/variation` (NDJSON) · `POST /api/review/takeover` ·
-`GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit`
+`GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit` ·
+`POST /api/storage/usage|clear` · `GET /api/study/cards|question|history|export` · `POST /api/study/exercises|attempts|retry|manage|import`
 
 WS `/ws` events: `state`, `clocks`, `engine`, `download`, `saved`,
 `review_progress|done|error`, `error`, `exiting`.
@@ -524,6 +529,20 @@ WS `/ws` events: `state`, `clocks`, `engine`, `download`, `saved`,
 - Other open-source components and their licenses are inventoried in
   [docs/licenses/THIRD-PARTY-NOTICES.md](docs/licenses/THIRD-PARTY-NOTICES.md).
 
+## Local data
+
+Open **Local data** at the desk to check the record and model folders and usage by category. Preview and confirm removal of recognized full analyses or checkpoints separately. Reopen a record to recalculate. Finish running or paused reviews first. Unrecognized files stay in place.
+
+Settings exports include saved language, board, sounds, zoom, markers, variation length and new-game presets with names. Import checks the file before confirmation, replaces these settings and reloads the page. Live game clocks keep running. Use local backup separately for games, saves and the practice library.
+
+## Practice library
+
+Reveal a key move in a review and choose **Save this move**. For an older analysis, wait for recalculation and reopen the exercise. Open **Practice library** at the desk. Start early under **All exercises** or return in 24 hours. Click an intersection or focus the board, use arrow keys and press Enter. Live games keep running.
+
+Top and good moves return after 3, 7, then 14 days. Other scored attempts return in one day. Revealing or leaving a move unscored preserves the schedule. Deleting the original game does not affect saved exercises. Retry scoring under the original analysis conditions. Reanalysis creates a separate version for you to activate. Archive to hide a question or permanently delete all its versions and attempts.
+
+Exports contain the required game prefixes and attempt history. Import only into an empty library. After exiting, `start.bat --backup` includes the study database. Use `--only study` to restore it separately to a new directory.
+
 ## 🚀 Getting started
 
 ### Prerequisites
@@ -562,7 +581,7 @@ start.bat --check-backup "D:\backup\20261225-120000-abcd1234"
 start.bat --restore "D:\backup\20261225-120000-abcd1234" --target "D:\restored" --only records saves
 ```
 
-Use the path printed by the first command. The target must be a new directory. Omit `--only` for all data. Choose `records` for SGFs and review cursors, `saves` for unfinished games, trials and pending results, or `settings` for engine choice. Browser preferences, model binaries and analysis caches are excluded. Check the copy, then set `IFGO_HOME` to the new folder for a packaged build. Retain the original for rollback.
+Use the path printed by the first command. The target must be a new directory. Omit `--only` for all data. Choose `records` for SGFs and review cursors, `saves` for unfinished games, trials and pending results, `settings` for engine choice, or `study` for the practice library. Browser preferences, model binaries and analysis caches are excluded. Check the copy, then set `IFGO_HOME` to the new folder for a packaged build. Retain the original for rollback.
 
 Browser writes and WebSocket connections must match the loopback origin. Requests without an Origin header are rejected for these operations.
 
@@ -697,3 +716,5 @@ Local protocol 4 checks the session and analysis messages before updating the bo
   ("lightvector") and contributors — engine and training infrastructure
 - Networks by the [KataGo distributed training](https://katagotraining.org/) community
 - IfGo is an independent project; it is not affiliated with KataGo
+
+After an interrupted installation or a warning about less than 128 MiB free, free up space and retry `start.bat --prepare` in the new folder. Use `start.bat --offline` after it succeeds. Keep the previous folder for rollback.

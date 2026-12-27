@@ -27,7 +27,7 @@ import {
   suspendGame,
   trialInfo,
 } from "../session";
-import { beforeLastStone } from "../domain/format";
+import { createPlayCommands } from "../features/play/commands";
 import { closeDialog, showDialog, toast } from "../ui/dialog";
 
 const BLACK = 1;
@@ -90,6 +90,12 @@ export const playModel = shallowReactive<PlayModel>({
   revision: "",
   summary: "",
 });
+const { requireRevision, doUndo, doPass, doScore, canUndo, isHumanTurn, canDecideScore, doResume } =
+  createPlayCommands({
+    gameNow: () => state, revisionOf: () => session?.revision, visible: () => isScreen("play"),
+    api, command, ApiError, t, errText, toast,
+  });
+
 export const playActions = {
   hints() {
     if (!isScreen("play") || state?.status !== "playing") return;
@@ -240,71 +246,6 @@ export function reapplyPlay(): void {
 }
 
 // ── 操作 ──
-function requireRevision(revision: string | undefined = session?.revision) {
-  if (!revision) throw new ApiError("game.stale", {});
-  return revision;
-}
-let undoPending = false;
-
-async function doUndo(): Promise<void> {
-  if (undoPending || !state || !canUndo(state)) return;
-  const original = state;
-  undoPending = true;
-  try {
-    const r = await command("/api/game/undo", { revision: requireRevision() });
-    if (!r.ok) {
-      toast(t("play.no_undo"));
-      return;
-    }
-    if (original.takeover && original.last_move === null && r.undid === 1) {
-      // 旧服务仍在运行时仅撤一手。每次补退前核对原对局及完整前缀，避免误撤新棋。
-      const target = beforeLastStone(original.moves);
-      for (let n = original.moves.length - 1; n > target; n--) {
-        const { game } = await api<{ game: GameState | null }>("/api/state");
-        if (
-          !isScreen("play") ||
-          !game?.takeover ||
-          game.id !== original.id ||
-          game.status !== "playing" ||
-          game.moves.length !== n ||
-          game.moves.some(
-            (m, i) => m.color !== original.moves[i].color || m.point !== original.moves[i].point,
-          )
-        )
-          break;
-        const more = await command("/api/game/undo", { revision: requireRevision() });
-        if (!more.ok || more.undid !== 1) break;
-      }
-    }
-    // 由 WS 的新局面统一刷新，避免迟到的 HTTP 响应擦掉已经更新的两层标记。
-  } catch (e) {
-    toast(errText(e), true);
-  } finally {
-    undoPending = false;
-  }
-}
-
-async function doPass(): Promise<void> {
-  if (!isHumanTurn()) return;
-  try {
-    await command("/api/game/pass", { revision: requireRevision() });
-    toast(t("play.passed"));
-  } catch (e) {
-    toast(errText(e), true);
-  }
-}
-
-/** 主动点目：引擎判定死活后，在右栏预览结果。 */
-async function doScore(): Promise<void> {
-  if (!state || state.status !== "playing") return;
-  try {
-    toast(t("play.scoring_toast"));
-    await command("/api/game/score", { revision: requireRevision() });
-  } catch (e) {
-    toast(errText(e), true);
-  }
-}
-
 async function doResign(): Promise<void> {
   if (untilExit.aborted || !state || state.status === "ended") return;
   const revision = session?.revision ?? "";
@@ -326,18 +267,6 @@ async function doResign(): Promise<void> {
 }
 
 // ── AI 推荐 / 形势判断 ──
-function canUndo(game: GameState): boolean {
-  return (
-    game.status === "playing" && game.moves.some((m) => game.mode !== "ai" || m.color === game.human_color)
-  );
-}
-
-/** 是否轮到"人"落子（人机模式下 AI 回合不显示推荐） */
-function isHumanTurn(): boolean {
-  if (!state || state.status !== "playing") return false;
-  return state.mode !== "ai" || state.to_play === state.human_color;
-}
-
 function clearHints(): void {
   hintAbort?.abort();
   hintAbort = null;
@@ -608,19 +537,6 @@ function renderScoring(s: GameState): void {
   playModel.revision = session?.revision ?? "";
   playModel.clocks = s.clocks;
   playModel.summary = s.score_preview ? scoreSummary(s) : "";
-}
-
-function canDecideScore(revision: string) {
-  return isScreen("play") && !!revision && state?.status === "scoring" && revision === session?.revision;
-}
-
-async function doResume(revision: string): Promise<void> {
-  if (!canDecideScore(revision)) return;
-  try {
-    await command("/api/game/resume", { revision: requireRevision(revision) });
-  } catch (e) {
-    toast(errText(e), true);
-  }
 }
 
 // ── 结果弹层 ──

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from fastapi import HTTPException
 from pydantic import BaseModel, Field, FiniteFloat
 
 from ifgo import settings
 from ifgo.analysis_queue import SharedQueries, short_analysis
-from ifgo.errors import err_detail
+from ifgo.errors import OperationError
 from ifgo.katago import EngineError
 from ifgo.review_cache import valid_estimate, valid_pick
 from ifgo.rules import Board, IllegalMove, opponent
@@ -45,6 +44,7 @@ class PracticeReq(BaseModel):
     n: int = Field(strict=True, ge=1)
     point: int | None = Field(strict=True)
     visits: int = Field(strict=True, ge=1)
+    fingerprint: str | None = None
     model: str
     backend: str
     line: Literal["played", "top"] | None = None
@@ -59,6 +59,7 @@ class PracticeReq(BaseModel):
         before, after = positions[self.n - 1 : self.n + 1]
         return bool(
             data.get("record_version") == self.record_version
+            and data.get("fingerprint") == self.fingerprint
             and data.get("model") == self.model
             and data.get("backend") == self.backend
             and data.get("visits") == self.visits
@@ -82,10 +83,10 @@ def validate_choice(record: SgfGame, req: PracticeReq) -> dict:
         for side, point in record.moves[: req.n - 1]:
             board.play(side, point)
         if req.basis and req.basis.point is not None and not board.legal(color, req.basis.point):
-            raise HTTPException(409, err_detail("practice.unavailable"))
+            raise OperationError(reason="conflict", code="practice.unavailable")
         move = board.play(color, req.point)
     except IllegalMove as exc:
-        raise HTTPException(400, err_detail(exc.code, exc.params)) from exc
+        raise OperationError(reason="invalid", code=exc.code, params=exc.params) from exc
     return {"color": color, "point": req.point, "captured": move.captured}
 
 
@@ -106,7 +107,9 @@ async def evaluate_choice(
     else:
         engine = manager.engine
         if not engine or (
-            engine.model.name != req.model
+            not req.fingerprint
+            or engine.fingerprint != req.fingerprint
+            or engine.model.name != req.model
             or engine.backend != req.backend
             or settings.review_visits(is_gpu=engine.is_gpu) != req.visits
         ):

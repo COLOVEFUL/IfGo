@@ -168,6 +168,12 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal)
     "/api/game/retry-save": guards.SessionView, "/api/game/suspend": guards.SessionView,
     "/api/game/territory": guards.TerritoryData,
     "/api/review/practice": guards.PracticeReply,
+    "/api/storage/usage":guards.Usage, "/api/storage/clear":guards.Usage,
+    "/api/study/cards": guards.StudyCatalog, "/api/study/manage": guards.StudyCatalog,
+    "/api/study/exercises": guards.Card, "/api/study/question": guards.Question,
+    "/api/study/history": guards.Comparison, "/api/study/attempts": guards.Comparison,
+    "/api/study/retry": guards.Comparison, "/api/study/export": guards.StudyExport,
+    "/api/study/import": guards.StudyCatalog,
     "/api/review/snapshot": guards.ReviewControlReply, "/api/review/analyze": guards.ReviewControlReply,
   };
   if (url === "/api/state" && !order.instance && data && !("session" in data)) return data;

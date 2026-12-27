@@ -23,6 +23,7 @@ from ifgo.library import library_index
 from ifgo.record_import import EXTENSIONS, import_text
 from ifgo.records.source import _load_record, _read_review_analysis, _record_key
 from ifgo.runtime import current_state
+from ifgo.transport_errors import map_failures
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -51,6 +52,11 @@ async def records(
 @router.post("/api/records/cursor", response_model=wire.Ack, response_model_exclude_unset=True)
 async def remember_cursor(req: CursorReq) -> dict:
     library = library_index()
+    if not library.loaded:
+        library.start()
+        await library.initialized.wait()
+        if not library.loaded:
+            raise HTTPException(503, err_detail("record.cursor_failed"))
     if req.file not in library.entries:
         library.start(force=True)
         if library.task:
@@ -107,6 +113,7 @@ async def import_record(request: Request, filename: str) -> dict:
     response_model=wire.RecordDetail,
     response_model_exclude_unset=True,
 )
+@map_failures
 async def record_detail(file_path: str) -> dict:
     g, f, version = await asyncio.to_thread(_load_record, file_path)
     file_path = _record_key(f)

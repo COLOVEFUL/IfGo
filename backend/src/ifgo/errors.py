@@ -11,6 +11,8 @@
 待存终局阻止交接 recovery.result_pending，终局记录无效 recovery.result_invalid。
 试下记录错误 trial.invalid / trial.save_failed，与正式棋的写入错误分开处理。
 接管的棋谱版本或手数失效 record.stale。
+清理范围改变 space.changed，分析忙碌 space.busy，空间操作失败 space.failed。
+独立复练冲突 study.conflict，损坏 study.invalid，存储错误 study.storage。
 复盘练习的分析依据失效 practice.unavailable。
 复盘新结果未通过校验 review.invalid_result。
 下载长度、SHA-256 或解压内容异常返回 download.integrity，拒绝启用该文件。
@@ -61,3 +63,10 @@ class RecordError(IfGoError):
     """棋谱导入错误：record.invalid_sgf / unsupported_sgf / too_large / bad_extension。"""
 
     code = "record.invalid_sgf"
+
+class OperationError(IfGoError):
+    """用例拒绝执行的业务原因，交由接入层选择响应。"""
+
+    def __init__(self, *, reason: str, code: str, params: dict | None = None) -> None:
+        super().__init__(code, code=code, params=params)
+        self.reason = reason

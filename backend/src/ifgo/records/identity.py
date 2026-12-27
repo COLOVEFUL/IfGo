@@ -6,9 +6,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException
-
-from ifgo.errors import RecordError
+from ifgo.errors import OperationError, RecordError
 from ifgo.records.source import _read_record
 
 if TYPE_CHECKING:
@@ -29,7 +27,7 @@ class RecordStamp:
         try:
             if await asyncio.to_thread(self._verify):
                 return
-        except (HTTPException, OSError):
+        except (OperationError, OSError):
             pass
         raise RecordError(code="record.stale")
 

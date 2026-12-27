@@ -5,10 +5,8 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException
-
 from ifgo import runtime
-from ifgo.errors import RecordError, err_detail
+from ifgo.errors import OperationError, RecordError
 from ifgo.review_cache import read_analysis, review_opening
 from ifgo.sgf import SgfGame, parse_sgf
 
@@ -21,7 +19,7 @@ def _record_path(file_path: str) -> Path:
     folder = runtime.records_dir().resolve()
     f = (folder / file_path.replace("\\", "/")).resolve()
     if not f.is_relative_to(folder) or not f.is_file() or f.suffix.lower() != ".sgf":
-        raise HTTPException(404, err_detail("record.not_found"))
+        raise OperationError(reason="missing", code="record.not_found")
     return f
 
 
@@ -34,7 +32,7 @@ def _read_record(file_path: str) -> tuple[bytes, Path, str]:
     try:
         raw = f.read_bytes()
     except OSError as exc:
-        raise HTTPException(404, err_detail("record.not_found")) from exc
+        raise OperationError(reason="missing", code="record.not_found") from exc
     return raw, f, hashlib.sha256(raw).hexdigest()
 
 
@@ -42,9 +40,9 @@ def _parse_record(raw: bytes) -> SgfGame:
     try:
         return parse_sgf(raw)
     except RecordError as exc:
-        raise HTTPException(400, err_detail(exc.code, exc.params)) from exc
+        raise OperationError(reason="invalid", code=exc.code, params=exc.params) from exc
     except (ValueError, LookupError) as exc:
-        raise HTTPException(400, err_detail("record.invalid_sgf")) from exc
+        raise OperationError(reason="invalid", code="record.invalid_sgf") from exc
 
 
 def _load_record(file_path: str) -> tuple[SgfGame, Path, str]:

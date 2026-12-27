@@ -45,7 +45,9 @@
 | 对局 | `features/play/PlayView.vue`、`PlayerCard.vue`、`Resign.vue`、`Result.vue` | `screens/play.ts` 控制棋盘和命令。时钟快照与整局展示分开，逐秒走时不重建着手表。点目和认输使用发起时看到的版本 |
 | 复盘 | `features/review/ReviewView.vue`、`SidebarPanel.vue` | `screens/review.ts` 保留游标、整谱任务和当前订阅。`features/review/state.ts` 在显示前检查版本、任务、序号及连续前缀。离开复盘时撤销未接纳的详情、列表和快照读取，作废迟到的回复。服务端已启动的整谱任务继续，重返时核对任务与前缀。切换语言只重放已接纳结果。滑杆聚焦时只依赖原生步进和 input 事件，页面快捷键不重复处理方向键 |
 | 推荐和变化图 | `ui/HintList.vue`、`HintGrade.vue`、`HintRate.vue`、`VariationBar.vue` | `hint-panel.ts` 计算展示值、管理冻结预览、标记和键盘。候选固定字母，标签快照不存棋盘实例。离开预览释放请求 |
-| 单谱关键手练习 | `features/practice/` 的题面、比较、推演和双盘 | `practice.ts` 和 `practice-lines.ts` 保留冻结答案、局面重放和取消，关闭时释放画布和观察器。沿用单谱练习，不增设跨谱题库或历史 |
+| 单谱关键手练习 | `features/practice/` 的题面、比较、推演和双盘 | `practice.ts` 和 `practice-lines.ts` 保留冻结答案、局面重放和取消，关闭时释放画布和观察器。揭晓后可以主动收藏，保存与日后复练由独立模块负责 |
+| 错题复练 | `features/study/StudyDialog.vue`、`PracticeAnswer.vue` | 棋桌进入，按版本读取无答案的题面，离开释放棋盘和监听。见[练习历史](study.md) |
+| 本地数据 | `features/storage/StorageDialog.vue`、`preferences.ts` | 展示位置和可清理量，按预览标记确认。浏览器偏好经完整校验后二次确认并刷新 |
 | 设置与确认 | `NewGame.vue`、`KitOptions.vue`、`ScaleControl.vue`、`SessionGuard.vue`、`ExitConfirmation.vue` | `ui/dialog.ts` 负责覆盖层的挂载、焦点限制和恢复。原生保护窗二次确认仍限制连点。过期决定不能改用新版本 |
 
 ## 更新约定
@@ -76,3 +78,9 @@
 | 产品 Vue 右栏 | 19,643 | 80,830 | 0.5 | 0 |
 
 本机对照只检验重复动作、焦点和单区更新。单次极值和不同机器表现另看原始样本。M17 归档时有 30 个 Vue 组件。对比 M15 提交 `062bc8e`，前端源码中直接写入 `innerHTML`、`outerHTML`、调用 `insertAdjacentHTML` 及 `v-html` 的位置合计从 33 处降至 0 处。该项检查见 `frontend/tests/boundaries.test.mjs`，只约束生产目录。
+
+## 业务控制器的独立回归
+
+复盘页为工作区建立一个 `features/review/flow.ts` 中的 `ReviewFlow`。`record-loader.ts` 维护加载代数与撤销，`analysis-controller.ts` 接纳事件、补快照和控制任务，`hint-controller.ts` 维护推荐与补算，`cursor.ts` 合并续看，`takeover.ts` 在确认前后核对当前意图。各模块只通过参数使用网络或页面动作。画布、导航、存储访问及视图装配留在屏幕模块。
+
+`features/play/commands.ts` 管理可悔、重复悔棋、停着与点目命令，`features/desk/library.ts` 管理分页读取与轮询，`features/hints/display.ts` 管理预览补值与标签投影。`tests/controllers.test.mjs` 在没有 DOM 的环境直接注入未决请求，确保旧回复不能改写新选择。

@@ -26,13 +26,14 @@ def record(count):
     return ("(;GM[1]SZ[19]KM[7.5]" + "".join(steps) + ")").encode()
 
 
-def seed(path, n, model):
+def seed(path, n, model, fingerprint):
     path.write_bytes(record(n))
     best = {"point": 180, "winrate_black": 0.9, "score_lead_black": 12}
     cache = {
         "file": path.name,
         "record_version": hashlib.sha256(path.read_bytes()).hexdigest(),
         "model": model,
+        "fingerprint": fingerprint,
         "backend": "eigen",
         "pick_version": 2,
         "visits": 160,
@@ -182,7 +183,7 @@ def measure(root, folder, env, port, opts, pw, save):
     with service(folder, port, env) as call:
         desc = call()["engine"]["engine"]
         for n in (60, 200):
-            seed(records / f"full{n}.sgf", n, desc["model"])
+            seed(records / f"full{n}.sgf", n, desc["model"], desc["fingerprint"])
         browser = pw.chromium.launch(headless=True)
         ctx = browser.new_context(locale="zh-CN", viewport={"width": 1366, "height": 768})
         other = ctx.new_page()

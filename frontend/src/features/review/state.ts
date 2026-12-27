@@ -53,7 +53,7 @@ export function mergeReview(
   let analysis = reset ? publishedAnalysis(detail) : state.analysis;
   if (job.analysis && job.status !== "error") {
     const a = job.analysis;
-    if (a.file !== job.file || a.record_version !== job.record_version || a.perspective !== "black" ||
+    if ((a.fingerprint ?? null) !== (job.fingerprint ?? null) || a.file !== job.file || a.record_version !== job.record_version || a.perspective !== "black" ||
         !Array.isArray(a.positions) || a.positions.length !== job.progress ||
         a.positions.some((p,i) => !validPosition(p,i,detail.size))) return "ignore";
     if (job.progress) analysis = a;
@@ -62,8 +62,8 @@ export function mergeReview(
     if (!validPosition(event.position, n, detail.size) || n !== state.job?.progress ||
         !job.visits || !job.model || !job.backend) return "snapshot";
     if (n && (analysis?.positions.length !== n || analysis.visits !== job.visits ||
-        analysis.model !== job.model || analysis.backend !== job.backend)) return "snapshot";
-    analysis = { file: job.file, record_version: job.record_version, visits: job.visits,
+        (analysis.fingerprint ?? null) !== (job.fingerprint ?? null) || analysis.model !== job.model || analysis.backend !== job.backend)) return "snapshot";
+    analysis = { fingerprint: job.fingerprint, file: job.file, record_version: job.record_version, visits: job.visits,
       model: job.model, backend: job.backend, pick_version: 2, perspective: "black",
       positions: [...(n ? analysis!.positions : []), event.position] };
   } else if (job.progress && job.status !== "done" && job.status !== "error" &&

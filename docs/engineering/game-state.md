@@ -118,3 +118,7 @@
 `app/order.ts` 按当前连接首个完整状态切换服务实例，拒绝旧实例、重复和倒序帧。跨号时钟触发 `GET /api/state`，合并并发补读，仍不完整则重连。重连不重试写操作。`tests/test_events.py` 和浏览器 `recover_missing_state` 分别覆盖拥塞与换实例。
 
 `main.py` 负责路由装配和工厂，`lifecycle.py` 负责启动、计时驱动与停止。`game_options.py` 提供纯局面默认值和可注入时钟。结果由 `sgf.from_session` 转换。新增导入和调用方向约束在 `backend/tests/test_boundaries.py` 中检查。
+
+## 用例与适配器
+
+`SessionCoordinator` 持有唯一局面与激活版本。`session_store.py` 收到该协调器后按原时序写入，`turns.py` 通过同一所有者复核 AI 任务与点目回调。后两者不另存棋局。`ReviewJob` 的门闩、任务与引擎引用只在进程内存在，快照只提取声明的展示字段。谱源、练习与作业通过 `OperationError` 返回业务原因，`transport_errors.map_failures` 负责 HTTP 映射。可用 `tests/test_boundaries.py` 检查依赖方向。

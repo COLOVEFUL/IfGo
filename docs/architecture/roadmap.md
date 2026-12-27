@@ -21,7 +21,7 @@
 
 ## 后续实施盘点
 
-2026-12-26。每项独立验收通过后才同步、归档。下文第一批计划、耗时和当时的触发条件保留为历史决策记录。
+2026-12-27 更新。每项独立验收通过后才同步、归档。下文第一批计划、耗时和当时的触发条件保留为历史决策记录。
 
 | 阶段 | 范围 | 核对 |
 | --- | --- | --- |
@@ -31,10 +31,29 @@
 | M13 对局命令 | 会话写入者、分组 API、跨读秒与版本冲突 | [任务](../../openspec/changes/archive/2026-12-25-centralize-game-commands/tasks.md) · [独立验收](../../openspec/verification/2026-12-25-centralize-game-commands/accepted.md) |
 | M14 本机契约 | 协议 3、生成传输类型和运行时检查 | [任务](../../openspec/changes/archive/2026-12-25-complete-local-contracts/tasks.md) · [独立验收](../../openspec/verification/2026-12-25-complete-local-contracts/accepted.md) |
 | M15 引擎调度 | 两槽准入、同源共享、真实断连、[本机诊断与双轮实测](../engineering/performance.md) | [任务](../../openspec/changes/archive/2026-12-26-schedule-and-measure-analysis/tasks.md) · [独立验收](../../openspec/verification/2026-12-26-schedule-and-measure-analysis/accepted.md) |
-| M16 跨谱错题 | 暂缓。保留[设计样例](practice.md)和原有单谱关键手练习 | 未启动变更 |
+| M16 跨谱错题 | [主动收藏、独立题面、版本和历史](../engineering/study.md)，保留单谱练习 | 见下方交付索引 |
 | M17 界面迁移 | Vue 3 单文件组件，快照与页面动作分离，Canvas 独立 | [交付说明](../engineering/ui.md) · [验收记录目录](../../openspec/verification/) |
 
-**剩余评估**　全新 Windows 环境、GPU、慢盘和长期资源趋势需分别采样。五万谱强制扫描与热首页有明显差异，大库索引如需调整应先测各阶段开销。桌面宿主和后端换语言仍属有条件选项。
+## 本地试用阶段交付索引
+
+2026-12-27。M16 依赖 M18 的稳定分析指纹。M19、M20 重组内部模块，沿用已有行为规格。M21 的负载样本与 M22 的双包演练分别记录硬件和发行边界。前端后续四项的实现见[界面说明](../engineering/ui.md)。
+
+|阶段|独立交付范围|工程入口|独立验收与归档|
+|---|---|---|---|
+|M18|引擎内容与参数的持久指纹，整谱、断点、练习来源核验|[分析指纹](../engineering/ai-analysis.md#分析来源与整谱复用)|[报告](../../openspec/verification/2026-12-27-fingerprint-review-analysis/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-fingerprint-review-analysis/tasks.md)|
+|M19|进程协议、采样、写盘与应手、类型化作业和业务错误|[服务边界](../engineering/game-state.md#用例与适配器)|[报告](../../openspec/verification/2026-12-27-isolate-backend-domains/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-isolate-backend-domains/tasks.md)|
+|M20|可直接测试的复盘、对局、列表和推荐控制器|[控制器](../engineering/ui.md#业务控制器的独立回归)|[报告](../../openspec/verification/2026-12-27-modularize-screen-controllers/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-modularize-screen-controllers/tasks.md)|
+|M16|跨谱复练、冻结答案、历史、导入导出与恢复|[学习库](../engineering/study.md)|[报告](../../openspec/verification/2026-12-27-add-spaced-study/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-add-spaced-study/tasks.md)|
+|M21|真实四种硬件配置、反复启停与切谱|[性能测量](../engineering/performance.md)|[报告](../../openspec/verification/2026-12-27-benchmark-engine-stability/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-benchmark-engine-stability/tasks.md)|
+|M22|候选包准备中断恢复、前版升级与回退|[发行演练](../engineering/delivery.md#M22-安装中断与升级演练)|[报告](../../openspec/verification/2026-12-27-harden-windows-upgrades/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-harden-windows-upgrades/tasks.md)|
+|M23|实际目录、用量、清理预览和偏好迁移|[本地管理](../engineering/delivery.md#本地盘点和清理)|[报告](../../openspec/verification/2026-12-27-manage-local-storage/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-manage-local-storage/tasks.md)|
+|M24|按变化整理棋谱、保护首次加载时的游标、隔离大库对照|[索引测量](../engineering/performance.md#M24-棋谱增量排序)|[报告](../../openspec/verification/2026-12-27-optimize-record-index/accepted.md) · [任务](../../openspec/changes/archive/2026-12-27-optimize-record-index/tasks.md)|
+
+**整合检查**　同日运行 `python -B tools/check.py`。发行与测量工具 9 项、后端 559 项、前端 69 项、浏览器 46 组通过。Ruff、ty、协议生成比对、类型检查和生产构建均通过。归档后 20 份正式规格严格校验通过。M19、M20 是保持现有行为的重构，按配置不生成新的行为条款。
+
+**实包复核**　实际前版 `2d37b82db7-af4c4974b0ca` 与整合候选 `2d37b82db7-a1536b71fa1d` 使用独立目录完成中断恢复、CPU 对局、存谱、分析、暂离、试下、升级、损坏检测和回退。另在候选 `2d37b82db7-790edaa26716` 使用 Eigen B10 完成 9 路每局面 160 visits 的整谱搜索，收藏后移除临时原谱和缓存，独立评估新落点、重算版本、导出、备份并只恢复学习库。恢复后导出内容一致。候选均为开发验证包，不作为发布版本。
+
+**后续评估**　全新 Windows 普通账户、物理断网、真实磁盘耗尽、意外断电、慢盘和其他硬件仍需试验。当前样本只代表指定机器和实验窗口。跨日复练的试用价值仍需真实反馈。桌面宿主、自包含安装和后端换语言仍按需求与实测判断。
 
 ## 一、先做的九项
 

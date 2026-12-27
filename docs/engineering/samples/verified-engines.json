@@ -1,0 +1,3086 @@
+{
+  "browser_driver": "separate_process",
+  "system": "Windows-11-10.0.26300-SP0",
+  "visits": 80,
+  "requested": {
+    "output": null,
+    "packages": [
+      "cpu",
+      "gpu",
+      "transformer",
+      "tensorrt"
+    ],
+    "rounds": 2,
+    "samples": 30,
+    "visits": 80,
+    "cycles": 20,
+    "switches": 50,
+    "reuse_tuning": true
+  },
+  "packages": [
+    {
+      "package": "cpu",
+      "round": 1,
+      "backend": "eigen",
+      "model": "g170e-b10c128.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8837
+      },
+      "samples": [
+        {
+          "ms": 687.93,
+          "actual": 81,
+          "rss_mib": 1048.2,
+          "peak_mib": 1048.2,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8814
+          }
+        },
+        {
+          "ms": 730.74,
+          "actual": 81,
+          "rss_mib": 1048.5,
+          "peak_mib": 1048.5,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 601.29,
+          "actual": 81,
+          "rss_mib": 1048.8,
+          "peak_mib": 1048.8,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 794.13,
+          "actual": 81,
+          "rss_mib": 1049.1,
+          "peak_mib": 1049.1,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 726.94,
+          "actual": 81,
+          "rss_mib": 1049.3,
+          "peak_mib": 1049.3,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8705
+          }
+        },
+        {
+          "ms": 721.55,
+          "actual": 81,
+          "rss_mib": 1049.6,
+          "peak_mib": 1049.6,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 796.08,
+          "actual": 81,
+          "rss_mib": 1049.8,
+          "peak_mib": 1049.8,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 792.4,
+          "actual": 81,
+          "rss_mib": 1050.2,
+          "peak_mib": 1050.2,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 772.27,
+          "actual": 81,
+          "rss_mib": 1050.2,
+          "peak_mib": 1050.2,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 822.7,
+          "actual": 81,
+          "rss_mib": 1050.6,
+          "peak_mib": 1050.6,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8702
+          }
+        },
+        {
+          "ms": 772.27,
+          "actual": 81,
+          "rss_mib": 1051.0,
+          "peak_mib": 1051.0,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 771.81,
+          "actual": 81,
+          "rss_mib": 1062.4,
+          "peak_mib": 1062.4,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 752.63,
+          "actual": 81,
+          "rss_mib": 1062.9,
+          "peak_mib": 1062.9,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 769.86,
+          "actual": 81,
+          "rss_mib": 1063.0,
+          "peak_mib": 1063.0,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 828.39,
+          "actual": 81,
+          "rss_mib": 1065.8,
+          "peak_mib": 1065.8,
+          "handles": 163,
+          "threads": 19,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8701
+          }
+        },
+        {
+          "ms": 958.61,
+          "actual": 81,
+          "rss_mib": 1069.4,
+          "peak_mib": 1069.4,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 929.76,
+          "actual": 81,
+          "rss_mib": 1069.5,
+          "peak_mib": 1069.5,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 860.81,
+          "actual": 81,
+          "rss_mib": 1069.8,
+          "peak_mib": 1069.8,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 992.69,
+          "actual": 81,
+          "rss_mib": 1070.0,
+          "peak_mib": 1070.0,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 1042.32,
+          "actual": 81,
+          "rss_mib": 1070.4,
+          "peak_mib": 1070.4,
+          "handles": 163,
+          "threads": 19,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8701
+          }
+        },
+        {
+          "ms": 927.8,
+          "actual": 81,
+          "rss_mib": 1070.8,
+          "peak_mib": 1070.8,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 707.66,
+          "actual": 81,
+          "rss_mib": 1070.8,
+          "peak_mib": 1070.8,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 768.58,
+          "actual": 81,
+          "rss_mib": 1070.9,
+          "peak_mib": 1070.9,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 843.72,
+          "actual": 81,
+          "rss_mib": 1071.1,
+          "peak_mib": 1071.1,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 853.62,
+          "actual": 81,
+          "rss_mib": 1071.5,
+          "peak_mib": 1071.5,
+          "handles": 163,
+          "threads": 19,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8715
+          }
+        },
+        {
+          "ms": 895.73,
+          "actual": 81,
+          "rss_mib": 1071.7,
+          "peak_mib": 1071.7,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 826.32,
+          "actual": 81,
+          "rss_mib": 1072.0,
+          "peak_mib": 1072.0,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 803.5,
+          "actual": 81,
+          "rss_mib": 1072.4,
+          "peak_mib": 1072.4,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 894.85,
+          "actual": 81,
+          "rss_mib": 1072.7,
+          "peak_mib": 1072.7,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 986.78,
+          "actual": 81,
+          "rss_mib": 1073.0,
+          "peak_mib": 1073.0,
+          "handles": 163,
+          "threads": 19,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8705
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "eigen",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "d930bbe3d8eda74ce0d2cb60fd3c9298b9f2e5ff43efe4e80788f98df07e1d46",
+        "model_sha256": "1a8e05a4ea3fca20dab79410cbb566c760767fcdd2fa0b701cfe259a84cc8b04",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 2303.7,
+      "version": "v1.19.0",
+      "source": "8e8f199c007aa4a1c0c9591e44f8fc4a4acbce1a1da7afec6fed5552db1f777e",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8820
+      },
+      "p95_ms": 992.69,
+      "exit_ms": 60.26,
+      "reaped": true
+    },
+    {
+      "package": "gpu",
+      "round": 1,
+      "backend": "opencl",
+      "model": "kata1-b18c384nbt.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8705
+      },
+      "samples": [
+        {
+          "ms": 371.87,
+          "actual": 88,
+          "rss_mib": 896.1,
+          "peak_mib": 1162.9,
+          "handles": 458,
+          "threads": 43,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10251
+          }
+        },
+        {
+          "ms": 375.39,
+          "actual": 89,
+          "rss_mib": 896.5,
+          "peak_mib": 1162.9,
+          "handles": 458,
+          "threads": 43
+        },
+        {
+          "ms": 374.09,
+          "actual": 89,
+          "rss_mib": 908.4,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 330.41,
+          "actual": 89,
+          "rss_mib": 908.9,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 324.77,
+          "actual": 89,
+          "rss_mib": 909.1,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10251
+          }
+        },
+        {
+          "ms": 351.36,
+          "actual": 89,
+          "rss_mib": 909.7,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 386.5,
+          "actual": 88,
+          "rss_mib": 909.9,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 355.18,
+          "actual": 89,
+          "rss_mib": 910.3,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 332.82,
+          "actual": 89,
+          "rss_mib": 910.6,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 355.17,
+          "actual": 89,
+          "rss_mib": 910.9,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10260
+          }
+        },
+        {
+          "ms": 331.25,
+          "actual": 89,
+          "rss_mib": 911.3,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 364.12,
+          "actual": 88,
+          "rss_mib": 911.6,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 354.07,
+          "actual": 88,
+          "rss_mib": 911.9,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 335.91,
+          "actual": 89,
+          "rss_mib": 912.2,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 367.94,
+          "actual": 87,
+          "rss_mib": 912.5,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10257
+          }
+        },
+        {
+          "ms": 375.01,
+          "actual": 89,
+          "rss_mib": 912.9,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 391.77,
+          "actual": 88,
+          "rss_mib": 913.1,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 341.04,
+          "actual": 89,
+          "rss_mib": 913.4,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 341.72,
+          "actual": 88,
+          "rss_mib": 913.4,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 329.53,
+          "actual": 89,
+          "rss_mib": 914.0,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10266
+          }
+        },
+        {
+          "ms": 298.3,
+          "actual": 89,
+          "rss_mib": 914.0,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 334.91,
+          "actual": 86,
+          "rss_mib": 914.5,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 335.94,
+          "actual": 89,
+          "rss_mib": 914.6,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 361.06,
+          "actual": 88,
+          "rss_mib": 915.1,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 346.73,
+          "actual": 88,
+          "rss_mib": 915.1,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10264
+          }
+        },
+        {
+          "ms": 341.18,
+          "actual": 87,
+          "rss_mib": 915.6,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 345.85,
+          "actual": 89,
+          "rss_mib": 915.6,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 364.28,
+          "actual": 87,
+          "rss_mib": 916.1,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 357.11,
+          "actual": 87,
+          "rss_mib": 916.2,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54
+        },
+        {
+          "ms": 333.82,
+          "actual": 87,
+          "rss_mib": 916.7,
+          "peak_mib": 1162.9,
+          "handles": 469,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10270
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "opencl",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "620ff35ced8a3122a7dd6a2db103efd57dc79652ba99859c9289ff4c26b2ddba",
+        "model_sha256": "9d7a6afed8ff5b74894727e156f04f0cd36060a24824892008fbb6e0cba51f1d",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 5578.26,
+      "version": "v1.19.0",
+      "source": "e970d3e007b28e16c90ec9e6e0d4725ed9c781b9eb4ded48ba6cfed1b6762c9e",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 10252
+      },
+      "p95_ms": 386.5,
+      "exit_ms": 97.55,
+      "reaped": true
+    },
+    {
+      "package": "transformer",
+      "round": 1,
+      "backend": "opencl",
+      "model": "kata1-tf3-b11c768-s12802M-d6703M.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8732
+      },
+      "samples": [
+        {
+          "ms": 814.03,
+          "actual": 89,
+          "rss_mib": 1065.9,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10368
+          }
+        },
+        {
+          "ms": 785.06,
+          "actual": 87,
+          "rss_mib": 1066.4,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 800.58,
+          "actual": 89,
+          "rss_mib": 1066.8,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 718.95,
+          "actual": 88,
+          "rss_mib": 1067.1,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 773.96,
+          "actual": 88,
+          "rss_mib": 1067.5,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10373
+          }
+        },
+        {
+          "ms": 752.14,
+          "actual": 89,
+          "rss_mib": 1067.6,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 839.49,
+          "actual": 89,
+          "rss_mib": 1068.0,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 734.54,
+          "actual": 89,
+          "rss_mib": 1068.3,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 749.68,
+          "actual": 88,
+          "rss_mib": 1068.8,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 787.62,
+          "actual": 87,
+          "rss_mib": 1068.8,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10503
+          }
+        },
+        {
+          "ms": 807.35,
+          "actual": 89,
+          "rss_mib": 1069.3,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 735.6,
+          "actual": 89,
+          "rss_mib": 1069.3,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 756.61,
+          "actual": 89,
+          "rss_mib": 1069.9,
+          "peak_mib": 1332.0,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 746.34,
+          "actual": 88,
+          "rss_mib": 1081.5,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 773.21,
+          "actual": 89,
+          "rss_mib": 1082.2,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10387
+          }
+        },
+        {
+          "ms": 735.31,
+          "actual": 89,
+          "rss_mib": 1082.2,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 713.49,
+          "actual": 89,
+          "rss_mib": 1082.8,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 719.28,
+          "actual": 89,
+          "rss_mib": 1082.9,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 747.6,
+          "actual": 88,
+          "rss_mib": 1083.4,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 675.53,
+          "actual": 88,
+          "rss_mib": 1083.4,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10368
+          }
+        },
+        {
+          "ms": 731.56,
+          "actual": 88,
+          "rss_mib": 1083.9,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 787.98,
+          "actual": 86,
+          "rss_mib": 1084.0,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 748.6,
+          "actual": 89,
+          "rss_mib": 1084.2,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 767.01,
+          "actual": 89,
+          "rss_mib": 1084.5,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 793.13,
+          "actual": 87,
+          "rss_mib": 1084.8,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10367
+          }
+        },
+        {
+          "ms": 758.53,
+          "actual": 89,
+          "rss_mib": 1085.3,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 784.98,
+          "actual": 88,
+          "rss_mib": 1085.3,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 779.0,
+          "actual": 88,
+          "rss_mib": 1085.6,
+          "peak_mib": 1332.0,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 718.09,
+          "actual": 89,
+          "rss_mib": 1085.9,
+          "peak_mib": 1332.0,
+          "handles": 473,
+          "threads": 55
+        },
+        {
+          "ms": 795.08,
+          "actual": 89,
+          "rss_mib": 1086.2,
+          "peak_mib": 1332.0,
+          "handles": 473,
+          "threads": 55,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10371
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "opencl",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "620ff35ced8a3122a7dd6a2db103efd57dc79652ba99859c9289ff4c26b2ddba",
+        "model_sha256": "66e647ecf7d62e3c87bc24e4519f04d77199298eb87970b08ee15485b6ceacba",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 7032.69,
+      "version": "v1.19.0",
+      "source": "d7f14be88f10a401341503fce85226d077729d54721ced26d2978ac92f2c2add",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 10378
+      },
+      "p95_ms": 814.03,
+      "exit_ms": 133.23,
+      "reaped": true
+    },
+    {
+      "package": "tensorrt",
+      "round": 1,
+      "backend": "tensorrt",
+      "model": "kata1-tf3-b11c768-s12802M-d6703M.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8705
+      },
+      "samples": [
+        {
+          "ms": 367.11,
+          "actual": 89,
+          "rss_mib": 1925.2,
+          "peak_mib": 4132.3,
+          "handles": 437,
+          "threads": 33,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9814
+          }
+        },
+        {
+          "ms": 372.03,
+          "actual": 88,
+          "rss_mib": 1925.2,
+          "peak_mib": 4132.3,
+          "handles": 437,
+          "threads": 33
+        },
+        {
+          "ms": 337.46,
+          "actual": 87,
+          "rss_mib": 1925.2,
+          "peak_mib": 4132.3,
+          "handles": 437,
+          "threads": 33
+        },
+        {
+          "ms": 327.47,
+          "actual": 88,
+          "rss_mib": 1925.2,
+          "peak_mib": 4132.3,
+          "handles": 437,
+          "threads": 33
+        },
+        {
+          "ms": 373.32,
+          "actual": 88,
+          "rss_mib": 1925.2,
+          "peak_mib": 4132.3,
+          "handles": 437,
+          "threads": 33,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9812
+          }
+        },
+        {
+          "ms": 388.0,
+          "actual": 89,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 383.69,
+          "actual": 88,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 375.09,
+          "actual": 88,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 364.51,
+          "actual": 89,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 365.86,
+          "actual": 88,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9813
+          }
+        },
+        {
+          "ms": 363.2,
+          "actual": 89,
+          "rss_mib": 1931.9,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 359.35,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 381.1,
+          "actual": 88,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 389.43,
+          "actual": 88,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 374.28,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9812
+          }
+        },
+        {
+          "ms": 336.29,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 374.68,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 372.27,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 362.19,
+          "actual": 88,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 316.65,
+          "actual": 88,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9812
+          }
+        },
+        {
+          "ms": 353.88,
+          "actual": 89,
+          "rss_mib": 1932.0,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 335.0,
+          "actual": 89,
+          "rss_mib": 1932.1,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 364.39,
+          "actual": 88,
+          "rss_mib": 1932.1,
+          "peak_mib": 4132.3,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 355.66,
+          "actual": 86,
+          "rss_mib": 1932.5,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 370.97,
+          "actual": 89,
+          "rss_mib": 1932.5,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9812
+          }
+        },
+        {
+          "ms": 341.96,
+          "actual": 87,
+          "rss_mib": 1933.1,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 353.19,
+          "actual": 89,
+          "rss_mib": 1933.1,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 366.1,
+          "actual": 88,
+          "rss_mib": 1933.6,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 370.87,
+          "actual": 89,
+          "rss_mib": 1933.6,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 376.88,
+          "actual": 88,
+          "rss_mib": 1934.1,
+          "peak_mib": 4132.3,
+          "handles": 447,
+          "threads": 41,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9811
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "tensorrt",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "9703d20e7531fa48b318f99352c2685109f1728b58c5a290019e72ad9d7292db",
+        "model_sha256": "66e647ecf7d62e3c87bc24e4519f04d77199298eb87970b08ee15485b6ceacba",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 50821.85,
+      "version": "v1.19.0",
+      "source": "2b696e84fbc79328e0f805126a075183eb11c21d5e73595cf1bf50e0d032c34c",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 9814
+      },
+      "p95_ms": 388.0,
+      "exit_ms": 141.84,
+      "reaped": true
+    },
+    {
+      "package": "cpu",
+      "round": 2,
+      "backend": "eigen",
+      "model": "g170e-b10c128.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8705
+      },
+      "samples": [
+        {
+          "ms": 599.31,
+          "actual": 81,
+          "rss_mib": 1047.7,
+          "peak_mib": 1047.7,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8706
+          }
+        },
+        {
+          "ms": 718.32,
+          "actual": 81,
+          "rss_mib": 1048.0,
+          "peak_mib": 1048.0,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 760.18,
+          "actual": 81,
+          "rss_mib": 1048.3,
+          "peak_mib": 1048.3,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 720.54,
+          "actual": 81,
+          "rss_mib": 1048.4,
+          "peak_mib": 1048.4,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 897.43,
+          "actual": 81,
+          "rss_mib": 1048.6,
+          "peak_mib": 1048.6,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8706
+          }
+        },
+        {
+          "ms": 891.8,
+          "actual": 81,
+          "rss_mib": 1048.9,
+          "peak_mib": 1048.9,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 912.28,
+          "actual": 81,
+          "rss_mib": 1049.3,
+          "peak_mib": 1049.3,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 972.15,
+          "actual": 81,
+          "rss_mib": 1052.5,
+          "peak_mib": 1052.5,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 839.43,
+          "actual": 81,
+          "rss_mib": 1052.9,
+          "peak_mib": 1052.9,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 836.14,
+          "actual": 81,
+          "rss_mib": 1053.2,
+          "peak_mib": 1053.2,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8718
+          }
+        },
+        {
+          "ms": 856.02,
+          "actual": 81,
+          "rss_mib": 1053.4,
+          "peak_mib": 1053.4,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 786.02,
+          "actual": 81,
+          "rss_mib": 1053.7,
+          "peak_mib": 1053.7,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 737.97,
+          "actual": 81,
+          "rss_mib": 1053.9,
+          "peak_mib": 1053.9,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 707.6,
+          "actual": 81,
+          "rss_mib": 1053.9,
+          "peak_mib": 1053.9,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 722.94,
+          "actual": 81,
+          "rss_mib": 1054.4,
+          "peak_mib": 1054.4,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8735
+          }
+        },
+        {
+          "ms": 733.99,
+          "actual": 81,
+          "rss_mib": 1054.4,
+          "peak_mib": 1054.4,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 724.97,
+          "actual": 81,
+          "rss_mib": 1054.7,
+          "peak_mib": 1054.7,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 896.05,
+          "actual": 81,
+          "rss_mib": 1058.0,
+          "peak_mib": 1058.0,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 807.47,
+          "actual": 81,
+          "rss_mib": 1058.3,
+          "peak_mib": 1058.3,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 815.33,
+          "actual": 81,
+          "rss_mib": 1058.5,
+          "peak_mib": 1058.5,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8704
+          }
+        },
+        {
+          "ms": 798.06,
+          "actual": 81,
+          "rss_mib": 1058.5,
+          "peak_mib": 1058.5,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 885.89,
+          "actual": 81,
+          "rss_mib": 1059.3,
+          "peak_mib": 1059.3,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 772.94,
+          "actual": 81,
+          "rss_mib": 1059.3,
+          "peak_mib": 1059.3,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 753.44,
+          "actual": 81,
+          "rss_mib": 1059.6,
+          "peak_mib": 1059.6,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 820.49,
+          "actual": 81,
+          "rss_mib": 1059.6,
+          "peak_mib": 1059.6,
+          "handles": 162,
+          "threads": 18,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8724
+          }
+        },
+        {
+          "ms": 971.38,
+          "actual": 81,
+          "rss_mib": 1060.1,
+          "peak_mib": 1060.1,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 913.28,
+          "actual": 81,
+          "rss_mib": 1060.1,
+          "peak_mib": 1060.1,
+          "handles": 162,
+          "threads": 18
+        },
+        {
+          "ms": 849.37,
+          "actual": 81,
+          "rss_mib": 1071.7,
+          "peak_mib": 1071.7,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 865.98,
+          "actual": 81,
+          "rss_mib": 1072.1,
+          "peak_mib": 1072.1,
+          "handles": 163,
+          "threads": 19
+        },
+        {
+          "ms": 763.99,
+          "actual": 81,
+          "rss_mib": 1072.1,
+          "peak_mib": 1072.1,
+          "handles": 163,
+          "threads": 19,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 8906
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "eigen",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "d930bbe3d8eda74ce0d2cb60fd3c9298b9f2e5ff43efe4e80788f98df07e1d46",
+        "model_sha256": "1a8e05a4ea3fca20dab79410cbb566c760767fcdd2fa0b701cfe259a84cc8b04",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 2173.09,
+      "version": "v1.19.0",
+      "source": "8e8f199c007aa4a1c0c9591e44f8fc4a4acbce1a1da7afec6fed5552db1f777e",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8706
+      },
+      "p95_ms": 971.38,
+      "exit_ms": 35.96,
+      "reaped": true
+    },
+    {
+      "package": "gpu",
+      "round": 2,
+      "backend": "opencl",
+      "model": "kata1-b18c384nbt.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8906
+      },
+      "samples": [
+        {
+          "ms": 337.45,
+          "actual": 88,
+          "rss_mib": 896.7,
+          "peak_mib": 1163.4,
+          "handles": 458,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10319
+          }
+        },
+        {
+          "ms": 334.28,
+          "actual": 88,
+          "rss_mib": 897.1,
+          "peak_mib": 1163.4,
+          "handles": 458,
+          "threads": 42
+        },
+        {
+          "ms": 300.03,
+          "actual": 89,
+          "rss_mib": 897.4,
+          "peak_mib": 1163.4,
+          "handles": 458,
+          "threads": 42
+        },
+        {
+          "ms": 316.37,
+          "actual": 88,
+          "rss_mib": 909.2,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 343.69,
+          "actual": 88,
+          "rss_mib": 909.5,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10340
+          }
+        },
+        {
+          "ms": 378.28,
+          "actual": 89,
+          "rss_mib": 910.1,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 312.12,
+          "actual": 89,
+          "rss_mib": 910.4,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 319.57,
+          "actual": 89,
+          "rss_mib": 911.0,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 324.99,
+          "actual": 89,
+          "rss_mib": 911.4,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 340.05,
+          "actual": 88,
+          "rss_mib": 911.7,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10365
+          }
+        },
+        {
+          "ms": 298.34,
+          "actual": 89,
+          "rss_mib": 912.0,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 375.16,
+          "actual": 88,
+          "rss_mib": 912.3,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 389.12,
+          "actual": 89,
+          "rss_mib": 912.3,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 379.63,
+          "actual": 89,
+          "rss_mib": 912.8,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 369.94,
+          "actual": 87,
+          "rss_mib": 912.9,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10366
+          }
+        },
+        {
+          "ms": 373.19,
+          "actual": 89,
+          "rss_mib": 913.4,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 404.57,
+          "actual": 89,
+          "rss_mib": 913.4,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 356.86,
+          "actual": 87,
+          "rss_mib": 913.9,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 331.63,
+          "actual": 88,
+          "rss_mib": 914.0,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 386.32,
+          "actual": 88,
+          "rss_mib": 914.5,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10293
+          }
+        },
+        {
+          "ms": 330.4,
+          "actual": 89,
+          "rss_mib": 914.5,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 336.11,
+          "actual": 89,
+          "rss_mib": 915.0,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 343.68,
+          "actual": 88,
+          "rss_mib": 915.1,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 336.66,
+          "actual": 89,
+          "rss_mib": 915.6,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 329.25,
+          "actual": 85,
+          "rss_mib": 915.6,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10269
+          }
+        },
+        {
+          "ms": 350.28,
+          "actual": 89,
+          "rss_mib": 916.5,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 337.32,
+          "actual": 88,
+          "rss_mib": 916.6,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 349.18,
+          "actual": 88,
+          "rss_mib": 916.6,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 351.21,
+          "actual": 87,
+          "rss_mib": 916.9,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53
+        },
+        {
+          "ms": 330.84,
+          "actual": 88,
+          "rss_mib": 917.2,
+          "peak_mib": 1163.4,
+          "handles": 469,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10257
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "opencl",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "620ff35ced8a3122a7dd6a2db103efd57dc79652ba99859c9289ff4c26b2ddba",
+        "model_sha256": "9d7a6afed8ff5b74894727e156f04f0cd36060a24824892008fbb6e0cba51f1d",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 4873.0,
+      "version": "v1.19.0",
+      "source": "e970d3e007b28e16c90ec9e6e0d4725ed9c781b9eb4ded48ba6cfed1b6762c9e",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 10319
+      },
+      "p95_ms": 389.12,
+      "exit_ms": 102.35,
+      "reaped": true
+    },
+    {
+      "package": "transformer",
+      "round": 2,
+      "backend": "opencl",
+      "model": "kata1-tf3-b11c768-s12802M-d6703M.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8713
+      },
+      "samples": [
+        {
+          "ms": 754.46,
+          "actual": 88,
+          "rss_mib": 1065.7,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10357
+          }
+        },
+        {
+          "ms": 778.58,
+          "actual": 88,
+          "rss_mib": 1066.5,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 695.0,
+          "actual": 89,
+          "rss_mib": 1066.8,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 696.47,
+          "actual": 89,
+          "rss_mib": 1067.1,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 775.88,
+          "actual": 89,
+          "rss_mib": 1067.2,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10376
+          }
+        },
+        {
+          "ms": 747.35,
+          "actual": 89,
+          "rss_mib": 1067.4,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 800.92,
+          "actual": 87,
+          "rss_mib": 1067.8,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 759.63,
+          "actual": 85,
+          "rss_mib": 1067.9,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 731.65,
+          "actual": 89,
+          "rss_mib": 1068.5,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42
+        },
+        {
+          "ms": 787.78,
+          "actual": 89,
+          "rss_mib": 1068.6,
+          "peak_mib": 1332.3,
+          "handles": 460,
+          "threads": 42,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10376
+          }
+        },
+        {
+          "ms": 767.62,
+          "actual": 89,
+          "rss_mib": 1080.9,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 751.14,
+          "actual": 89,
+          "rss_mib": 1081.0,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 705.63,
+          "actual": 88,
+          "rss_mib": 1081.7,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 765.6,
+          "actual": 88,
+          "rss_mib": 1081.7,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 697.25,
+          "actual": 89,
+          "rss_mib": 1082.3,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10398
+          }
+        },
+        {
+          "ms": 702.48,
+          "actual": 89,
+          "rss_mib": 1082.3,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 779.53,
+          "actual": 89,
+          "rss_mib": 1082.6,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 778.68,
+          "actual": 89,
+          "rss_mib": 1082.9,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 681.6,
+          "actual": 87,
+          "rss_mib": 1083.1,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 691.46,
+          "actual": 88,
+          "rss_mib": 1083.4,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10388
+          }
+        },
+        {
+          "ms": 752.79,
+          "actual": 88,
+          "rss_mib": 1083.7,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 713.88,
+          "actual": 87,
+          "rss_mib": 1084.1,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 763.98,
+          "actual": 89,
+          "rss_mib": 1084.3,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 53
+        },
+        {
+          "ms": 726.0,
+          "actual": 87,
+          "rss_mib": 1084.6,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54
+        },
+        {
+          "ms": 712.18,
+          "actual": 89,
+          "rss_mib": 1084.9,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10393
+          }
+        },
+        {
+          "ms": 767.47,
+          "actual": 87,
+          "rss_mib": 1085.2,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54
+        },
+        {
+          "ms": 741.59,
+          "actual": 88,
+          "rss_mib": 1085.5,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54
+        },
+        {
+          "ms": 777.84,
+          "actual": 86,
+          "rss_mib": 1085.8,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54
+        },
+        {
+          "ms": 783.58,
+          "actual": 85,
+          "rss_mib": 1086.1,
+          "peak_mib": 1332.3,
+          "handles": 471,
+          "threads": 54
+        },
+        {
+          "ms": 788.03,
+          "actual": 89,
+          "rss_mib": 1086.4,
+          "peak_mib": 1332.3,
+          "handles": 473,
+          "threads": 56,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10380
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "opencl",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "620ff35ced8a3122a7dd6a2db103efd57dc79652ba99859c9289ff4c26b2ddba",
+        "model_sha256": "66e647ecf7d62e3c87bc24e4519f04d77199298eb87970b08ee15485b6ceacba",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 6686.97,
+      "version": "v1.19.0",
+      "source": "d7f14be88f10a401341503fce85226d077729d54721ced26d2978ac92f2c2add",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 10349
+      },
+      "p95_ms": 788.03,
+      "exit_ms": 119.29,
+      "reaped": true
+    },
+    {
+      "package": "tensorrt",
+      "round": 2,
+      "backend": "tensorrt",
+      "model": "kata1-tf3-b11c768-s12802M-d6703M.bin.gz",
+      "device_before": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 8714
+      },
+      "samples": [
+        {
+          "ms": 377.44,
+          "actual": 89,
+          "rss_mib": 1928.8,
+          "peak_mib": 4134.9,
+          "handles": 437,
+          "threads": 33,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9972
+          }
+        },
+        {
+          "ms": 411.26,
+          "actual": 88,
+          "rss_mib": 1928.8,
+          "peak_mib": 4134.9,
+          "handles": 437,
+          "threads": 33
+        },
+        {
+          "ms": 375.99,
+          "actual": 89,
+          "rss_mib": 1928.8,
+          "peak_mib": 4134.9,
+          "handles": 437,
+          "threads": 33
+        },
+        {
+          "ms": 360.13,
+          "actual": 89,
+          "rss_mib": 1935.5,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 383.42,
+          "actual": 88,
+          "rss_mib": 1935.5,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10005
+          }
+        },
+        {
+          "ms": 394.22,
+          "actual": 88,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 373.56,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 357.12,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 382.46,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 369.42,
+          "actual": 88,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10015
+          }
+        },
+        {
+          "ms": 357.55,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 353.53,
+          "actual": 87,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 322.86,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 354.78,
+          "actual": 88,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 355.99,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 10015
+          }
+        },
+        {
+          "ms": 358.93,
+          "actual": 89,
+          "rss_mib": 1935.7,
+          "peak_mib": 4134.9,
+          "handles": 448,
+          "threads": 44
+        },
+        {
+          "ms": 369.7,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 327.79,
+          "actual": 86,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 366.51,
+          "actual": 88,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 366.78,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9965
+          }
+        },
+        {
+          "ms": 355.19,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 396.31,
+          "actual": 89,
+          "rss_mib": 1935.6,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 384.66,
+          "actual": 88,
+          "rss_mib": 1935.7,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 366.58,
+          "actual": 86,
+          "rss_mib": 1935.7,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 379.87,
+          "actual": 88,
+          "rss_mib": 1935.7,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9972
+          }
+        },
+        {
+          "ms": 373.15,
+          "actual": 89,
+          "rss_mib": 1936.2,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 364.13,
+          "actual": 87,
+          "rss_mib": 1936.2,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 376.27,
+          "actual": 88,
+          "rss_mib": 1936.4,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 373.12,
+          "actual": 88,
+          "rss_mib": 1936.4,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41
+        },
+        {
+          "ms": 386.49,
+          "actual": 87,
+          "rss_mib": 1936.7,
+          "peak_mib": 4134.9,
+          "handles": 447,
+          "threads": 41,
+          "device": {
+            "gpu": "NVIDIA GeForce RTX 4090",
+            "driver": "621.01",
+            "device0_mib": 9973
+          }
+        }
+      ],
+      "proof": {
+        "verified_backend": "tensorrt",
+        "binary_version": "v1.19.0",
+        "exe_sha256": "9703d20e7531fa48b318f99352c2685109f1728b58c5a290019e72ad9d7292db",
+        "model_sha256": "66e647ecf7d62e3c87bc24e4519f04d77199298eb87970b08ee15485b6ceacba",
+        "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+        "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+      },
+      "start_ms": 53035.62,
+      "version": "v1.19.0",
+      "source": "2b696e84fbc79328e0f805126a075183eb11c21d5e73595cf1bf50e0d032c34c",
+      "device_ready": {
+        "gpu": "NVIDIA GeForce RTX 4090",
+        "driver": "621.01",
+        "device0_mib": 9965
+      },
+      "p95_ms": 396.31,
+      "exit_ms": 148.26,
+      "reaped": true
+    }
+  ],
+  "cycles": [
+    {
+      "cycle": 1,
+      "start_ms": 2372.4,
+      "engine": {
+        "rss_mib": 1041.5,
+        "peak_mib": 1041.5,
+        "handles": 162,
+        "threads": 18
+      },
+      "before_switch": {
+        "rss_mib": 62.9,
+        "peak_mib": 64.1,
+        "handles": 280,
+        "threads": 8,
+        "tasks": 7,
+        "jobs": 0,
+        "queries": 0,
+        "hint_keys": 0,
+        "quick_keys": 0
+      },
+      "after_switch": {
+        "rss_mib": 69.1,
+        "peak_mib": 70.3,
+        "handles": 317,
+        "threads": 15,
+        "tasks": 7,
+        "jobs": 0,
+        "queries": 0,
+        "hint_keys": 0,
+        "quick_keys": 0
+      },
+      "exit_ms": 181.01,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 67.6,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 2,
+      "start_ms": 2282.63,
+      "engine": {
+        "rss_mib": 1042.0,
+        "peak_mib": 1042.0,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 198.82,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.3,
+      "peak_mib": 70.3,
+      "handles": 299,
+      "threads": 16,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 3,
+      "start_ms": 2351.74,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 135.86,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.4,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 4,
+      "start_ms": 2257.49,
+      "engine": {
+        "rss_mib": 1041.3,
+        "peak_mib": 1041.3,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 235.78,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.4,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 5,
+      "start_ms": 2183.71,
+      "engine": {
+        "rss_mib": 1041.6,
+        "peak_mib": 1041.6,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 186.93,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.4,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 6,
+      "start_ms": 2229.57,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 179.73,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.4,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 7,
+      "start_ms": 2267.5,
+      "engine": {
+        "rss_mib": 1041.6,
+        "peak_mib": 1041.6,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 198.19,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 8,
+      "start_ms": 2403.47,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 238.33,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 9,
+      "start_ms": 2388.66,
+      "engine": {
+        "rss_mib": 1041.6,
+        "peak_mib": 1041.6,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 176.5,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 301,
+      "threads": 14,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 10,
+      "start_ms": 2284.46,
+      "engine": {
+        "rss_mib": 1041.8,
+        "peak_mib": 1041.8,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 202.23,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 303,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 11,
+      "start_ms": 2284.48,
+      "engine": {
+        "rss_mib": 1041.5,
+        "peak_mib": 1041.5,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 237.41,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 12,
+      "start_ms": 2179.42,
+      "engine": {
+        "rss_mib": 1041.9,
+        "peak_mib": 1041.9,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 231.41,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 13,
+      "start_ms": 2171.93,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 205.2,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 14,
+      "start_ms": 2221.33,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 227.0,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 15,
+      "start_ms": 2136.91,
+      "engine": {
+        "rss_mib": 1041.7,
+        "peak_mib": 1041.7,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 233.56,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 16,
+      "start_ms": 2172.2,
+      "engine": {
+        "rss_mib": 1042.1,
+        "peak_mib": 1042.1,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 217.21,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.5,
+      "peak_mib": 70.3,
+      "handles": 305,
+      "threads": 15,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 17,
+      "start_ms": 2199.49,
+      "engine": {
+        "rss_mib": 1041.5,
+        "peak_mib": 1041.5,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 245.89,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.6,
+      "peak_mib": 70.3,
+      "handles": 307,
+      "threads": 16,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 18,
+      "start_ms": 2380.46,
+      "engine": {
+        "rss_mib": 1041.6,
+        "peak_mib": 1041.6,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 216.73,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.6,
+      "peak_mib": 70.3,
+      "handles": 307,
+      "threads": 16,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 19,
+      "start_ms": 2220.76,
+      "engine": {
+        "rss_mib": 1041.4,
+        "peak_mib": 1041.4,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 182.01,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.6,
+      "peak_mib": 70.3,
+      "handles": 309,
+      "threads": 16,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "cycle": 20,
+      "start_ms": 2339.17,
+      "engine": {
+        "rss_mib": 1041.8,
+        "peak_mib": 1041.8,
+        "handles": 162,
+        "threads": 18
+      },
+      "exit_ms": 241.34,
+      "reaped": true,
+      "rebound": true,
+      "rss_mib": 68.6,
+      "peak_mib": 70.3,
+      "handles": 309,
+      "threads": 16,
+      "tasks": 1,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    }
+  ],
+  "switches": [
+    {
+      "round": 1,
+      "rss_mib": 66.5,
+      "peak_mib": 66.5,
+      "handles": 309,
+      "threads": 10,
+      "tasks": 12,
+      "jobs": 1,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 5,
+      "rss_mib": 67.4,
+      "peak_mib": 67.7,
+      "handles": 311,
+      "threads": 11,
+      "tasks": 12,
+      "jobs": 1,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 10,
+      "rss_mib": 68.1,
+      "peak_mib": 68.6,
+      "handles": 313,
+      "threads": 13,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 15,
+      "rss_mib": 68.4,
+      "peak_mib": 69.3,
+      "handles": 317,
+      "threads": 14,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 20,
+      "rss_mib": 68.4,
+      "peak_mib": 69.7,
+      "handles": 316,
+      "threads": 13,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 25,
+      "rss_mib": 68.6,
+      "peak_mib": 69.7,
+      "handles": 316,
+      "threads": 13,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 30,
+      "rss_mib": 68.8,
+      "peak_mib": 69.8,
+      "handles": 320,
+      "threads": 14,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 35,
+      "rss_mib": 69.0,
+      "peak_mib": 70.1,
+      "handles": 324,
+      "threads": 15,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 40,
+      "rss_mib": 69.1,
+      "peak_mib": 70.2,
+      "handles": 324,
+      "threads": 15,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 45,
+      "rss_mib": 69.1,
+      "peak_mib": 70.3,
+      "handles": 324,
+      "threads": 15,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    },
+    {
+      "round": 50,
+      "rss_mib": 69.1,
+      "peak_mib": 70.3,
+      "handles": 324,
+      "threads": 15,
+      "tasks": 11,
+      "jobs": 0,
+      "queries": 0,
+      "hint_keys": 0,
+      "quick_keys": 0
+    }
+  ],
+  "failures": [],
+  "complete": true,
+  "lifetime_proof": {
+    "verified_backend": "eigen",
+    "binary_version": "v1.19.0",
+    "exe_sha256": "d930bbe3d8eda74ce0d2cb60fd3c9298b9f2e5ff43efe4e80788f98df07e1d46",
+    "model_sha256": "1a8e05a4ea3fca20dab79410cbb566c760767fcdd2fa0b701cfe259a84cc8b04",
+    "config_sha256": "e1e4927b28364448d859591b96e1d8db596693ca08497b7709bbe548d57cd941",
+    "human_sha256": "637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5"
+  }
+}

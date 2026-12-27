@@ -7,8 +7,10 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import stat
 import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,10 +18,12 @@ from uuid import uuid4
 
 from ifgo import settings
 from ifgo.data_home import RECORD_LOCK
+from ifgo.errors import IfGoError
 from ifgo.library import _read_index, _write_index
 from ifgo.local_access import exclusive
+from ifgo.study.store import validate_database
 
-PARTS = ("records", "saves", "settings")
+PARTS = ("records", "saves", "settings", "study")
 SAVES = {".unfinished.json", ".pending-result", ".trials.json"}
 MANIFEST = "manifest.json"
 
@@ -53,6 +57,8 @@ def _files(folder: Path):
 
 
 def _part(name: str) -> str | None:
+    if name == "records/study.sqlite3":
+        return "study"
     if name == "engines/choice.json":
         return "settings"
     if name.startswith("records/"):
@@ -88,7 +94,23 @@ def verify(folder: Path) -> dict:
     ):
         msg = "备份不完整或摘要不匹配"
         raise ValueError(msg)
+    validate_study_file(folder)
     return data["files"]
+
+
+def validate_study_file(folder):
+    study = folder / "records/study.sqlite3"
+    if not study.exists():
+        return
+    try:
+        uri = study.resolve().as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            _check_study(db)
+            validate_database(db)
+    except (sqlite3.Error, IfGoError, ValueError, TypeError, OverflowError, RecursionError) as exc:
+        msg = "学习库题面、关联或排期校验失败"
+        raise ValueError(msg) from exc
 
 
 def _copy(source: Path, dest: Path):
@@ -97,6 +119,30 @@ def _copy(source: Path, dest: Path):
     if _digest(source) != _digest(dest):
         msg = f"复制后校验失败 {dest.name}"
         raise OSError(msg)
+
+
+def _snapshot_study(source: Path, dest: Path):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with (
+            closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db,
+            closing(sqlite3.connect(dest)) as backup_db,
+        ):
+            db.backup(backup_db)
+            _check_study(backup_db)
+    except sqlite3.Error as exc:
+        msg = "学习库不可读，原件保留"
+        raise ValueError(msg) from exc
+
+
+def _check_study(db):
+    if (
+        db.execute("PRAGMA quick_check").fetchone()[0] != "ok"
+        or db.execute("PRAGMA foreign_key_check").fetchone()
+        or db.execute("PRAGMA user_version").fetchone()[0] != 1
+    ):
+        msg = "学习库版本或完整性错误"
+        raise ValueError(msg)
 
 
 def _snapshot(records: Path, choice: Path, output: Path) -> Path:
@@ -111,7 +157,10 @@ def _snapshot(records: Path, choice: Path, output: Path) -> Path:
         for path in _files(records):
             rel = Path("records") / path.relative_to(records)
             if _part(rel.as_posix()):
-                _copy(path, stage / rel)
+                if rel.as_posix() == "records/study.sqlite3":
+                    _snapshot_study(path, stage / rel)
+                else:
+                    _copy(path, stage / rel)
         # 首次升级时可能尚未分离用户游标。
         views = stage / "records/.record-views.json"
         if not views.exists():
@@ -158,6 +207,7 @@ def restore(folder: Path, target: Path, parts: tuple[str, ...] = PARTS) -> Path:
         if target.exists() or expected != _inventory(stage):
             msg = "目标已存在或恢复校验失败"
             raise ValueError(msg)
+        validate_study_file(stage)
         stage.rename(target)
     return target
 

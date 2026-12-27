@@ -1,3 +1,5 @@
+import { createLibrary, type CatalogView } from "../features/desk/library";
+export type { CatalogView } from "../features/desk/library";
 import { isScreen, nextView, viewOwner, refreshNav, setEngineStatus, showScreen } from "../app/ports";
 import { untilExit } from "../app/lifetime";
 import { shallowReactive } from "vue";
@@ -14,7 +16,7 @@ import { currentReview, hasReviewSource } from "./review";
 import { paintBowl } from "../board-art";
 import { kit } from "../kit";
 import NewGame from "../features/desk/NewGame.vue";
-import type { MenuState, Catalog, EnginePackageInfo, EngineStatus, GameState, RecordItem } from "../types";
+import type { MenuState, EnginePackageInfo, EngineStatus, GameState, RecordItem } from "../types";
 import { acceptGame, protect, refreshSaveNotice, restoreGame, restoreTrial, session } from "../session";
 import { closeDialog, showDialog, toast } from "../ui/dialog";
 
@@ -23,7 +25,6 @@ let chosenStyle: GameState["ai_style"] | null = null;
 let panelMode: "engine" | "records" = "engine";
 let menuRequest = 0;
 let opening = 0;
-let indexRequest: AbortController | undefined;
 let setupRequest: AbortController | undefined;
 
 function endSetup(): void {
@@ -35,10 +36,7 @@ function endSetup(): void {
 export function deactivateMenu(): void {
   ++menuRequest;
   endSetup();
-  clearTimeout(listTimer);
-  listTimer = undefined;
-  indexRequest?.abort();
-  indexRequest = undefined;
+  stopList();
 }
 
 const previousSettings = new Map<string, Preset>();
@@ -340,19 +338,14 @@ async function showNewGame(mode: "ai" | "pvp"): Promise<void> {
 }
 
 // ── 棋谱库 ──
-const PAGE = actions.pageSize;
 let libraryPage = 0;
-let listTimer: ReturnType<typeof setTimeout> | undefined;
-
-export type CatalogView = Omit<Catalog, "revision" | "scanned" | "found"> &
-  Partial<Pick<Catalog, "scanned" | "found">>;
-function catalogView(result: Catalog, refresh: boolean): CatalogView {
-  // 例行检查刚启动时仍带上轮的完成计数。只按可见内容更新列表，避免闪出 37/37 并丢失焦点。
-  const { items, total, invalid, error, scanned = 0, found = 0 } = result;
-  const pending = result.scanning && scanned < found;
-  const scanning = pending || (result.scanning && (result.revision === 0 || refresh));
-  return { items, total, invalid, error, scanning, ...(pending ? { scanned, found } : {}) };
-}
+const { listLibrary, stopList } = createLibrary({
+  page: () => libraryPage, pageSize: actions.pageSize, api, errText, desk, showRecords,
+  owner(request, recent) {
+    const target = document.getElementById(recent ? "home-recent" : "menu-panel")!;
+    return () => request === menuRequest && target.isConnected && isScreen("menu");
+  },
+});
 
 function openRow(r: RecordItem): void {
   window.dispatchEvent(
@@ -361,53 +354,6 @@ function openRow(r: RecordItem): void {
     }),
   );
   showScreen("review");
-}
-
-async function listLibrary(request: number, recent: boolean, refresh = false): Promise<void> {
-  clearTimeout(listTimer);
-  indexRequest?.abort();
-  const controller = (indexRequest = new AbortController());
-  const target = document.getElementById(recent ? "home-recent" : "menu-panel")!;
-  const current = () =>
-    !controller.signal.aborted && request === menuRequest && target.isConnected && isScreen("menu");
-  const offset = recent ? 0 : libraryPage * PAGE;
-  try {
-    const data = await api<Catalog | RecordItem[]>(
-      `/api/records?meta=true&offset=${offset}&limit=${recent ? 3 : PAGE}&refresh=${refresh}`,
-      undefined,
-      controller.signal,
-    );
-    if (!current()) return;
-    const catalog = Array.isArray(data)
-      ? {
-          total: data.length,
-          scanning: false,
-          invalid: 0,
-          error: false,
-          scanned: data.length,
-          found: data.length,
-          revision: 0,
-          items: data.slice(offset, offset + PAGE),
-        }
-      : data;
-    if (!recent && offset && offset >= catalog.total && !catalog.scanning) return showRecords(0);
-    const result = catalogView(catalog, refresh);
-    if (recent) desk.recent = result;
-    else {
-      desk.page = libraryPage;
-      desk.catalog = result;
-      desk.error = "";
-    }
-    if (!Array.isArray(data))
-      listTimer = setTimeout(
-        () => {
-          if (current()) void listLibrary(request, recent);
-        },
-        catalog.scanning ? 160 : 4500,
-      );
-  } catch (e) {
-    if (current() && !recent) desk.error = errText(e);
-  }
 }
 
 async function showRecords(page = libraryPage, refresh = false): Promise<void> {

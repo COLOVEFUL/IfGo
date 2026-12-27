@@ -26,6 +26,7 @@ from ifgo.inputs import (
 )
 from ifgo.runtime import current_state
 from ifgo.sessions import SessionError
+from ifgo.transport_errors import map_failures
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ async def revision_required(request: Request):
         raise HTTPException(409, err_detail("game.stale"))
 
 
+@map_failures
 async def run_command(command, req):
     try:
         return await command(req)

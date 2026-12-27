@@ -114,3 +114,5 @@
   .pair-controls output { min-width:100px }
   .pair-view[data-visible=played] [data-route=top],.pair-view[data-visible=top] [data-route=played] { display:none }
 }
+
+#study-collect { width:100%; margin-bottom:10px }

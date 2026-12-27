@@ -6,15 +6,17 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from ifgo import contracts as wire
-from ifgo import main, runtime, settings
+from ifgo import library, main, runtime, settings
 from ifgo.katago import EngineManager
 from ifgo.recovery import RecoveryStore
+from ifgo.review.jobs import ReviewJob
 
 
 def test_import_does_not_create_directories(tmp_path):
@@ -323,3 +325,95 @@ def test_diagnostics_consent_and_issued_identifiers_only(tmp_path):
             assert (await call(a, "diagnostics"))["samples"] == data["samples"]
 
     asyncio.run(run())
+
+
+def test_records_during_review_and_missing_source_takeover(tmp_path):
+
+    async def run():
+        file = tmp_path / "active.sgf"
+        file.write_bytes(b"(;SZ[9];B[aa])")
+        app = main.create_app(records=tmp_path, engine=engine())
+        async with running(app):
+            await call(app, "game/new", {"size": 9})
+            revision = (await call(app))["session"]["revision"]
+            detail = await call(app, "records/active.sgf")
+            version = detail["record_version"]
+            jobs = app.state.ifgo.reviews.active
+            job = ReviewJob(file.name, version, 0, 0, 2, "running", asyncio.Event())
+            jobs[file.name] = job
+            try:
+                for status in ("running", "paused"):
+                    job.status = status
+                    assert (await call(app, "records"))[0]["analysis_status"] == status
+            finally:
+                jobs.clear()
+            request = {
+                "revision": revision,
+                "decision": "suspend",
+                "file": file.name,
+                "record_version": version,
+                "moves": 1,
+            }
+            file.unlink()
+            for endpoint in ("review/takeover", "session/takeover"):
+                error = await call(app, endpoint, request, 404)
+                assert error["detail"]["code"] == "record.not_found"
+            file.write_bytes(b"bad")
+            for endpoint in ("review/takeover", "session/takeover"):
+                error = await call(app, endpoint, request, 400)
+                assert error["detail"]["code"] == "record.invalid_sgf"
+            assert (await call(app))["session"]["revision"] == revision
+
+    asyncio.run(run())
+
+
+def test_early_http_cursor_preserves_other_views(tmp_path, monkeypatch):
+    async def run(root, read_first):
+        root.mkdir()
+        for file in ["x.sgf", "y.sgf"]:
+            (root / file).write_bytes(b"(;SZ[9];B[aa];W[bb])")
+        first = main.create_app(records=root, engine=engine())
+        async with running(first):
+            records = await call(first, "records")
+            version = records[0]["record_version"]
+            assert (
+                await call(
+                    first,
+                    "records/cursor",
+                    {"file": "x.sgf", "moves": 2, "record_version": version},
+                )
+            )["ok"]
+        started, release = threading.Event(), threading.Event()
+        actual = library._read_views
+
+        def paused(path):
+            result = actual(path) if read_first else None
+            started.set()
+            assert release.wait(5)
+            return result if read_first else actual(path)
+
+        second = main.create_app(records=root, engine=engine())
+        with monkeypatch.context() as m:
+            m.setattr(library, "_read_views", paused)
+            async with running(second):
+                try:
+                    assert await asyncio.to_thread(started.wait, 5)
+                    save = asyncio.create_task(
+                        call(
+                            second,
+                            "records/cursor",
+                            {"file": "y.sgf", "moves": 1, "record_version": version},
+                        )
+                    )
+                    await asyncio.sleep(0.05)
+                    assert not save.done()
+                finally:
+                    release.set()
+                assert (await save)["ok"]
+        third = main.create_app(records=root, engine=engine())
+        async with running(third):
+            rows = await call(third, "records")
+            assert {r["file"]: r["cursor"] for r in rows} == {"x.sgf": 2, "y.sgf": 1}
+
+    for read_first in [True, False]:
+        asyncio.run(run(tmp_path / str(read_first), read_first))

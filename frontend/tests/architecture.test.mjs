@@ -77,12 +77,13 @@ test("新作业及失败只回退到详情中已发布的整谱，空前缀与�
   const { events, failure, variation } = example;
   const positions = events.filter(e => e.position).map(e => e.position);
   const job = {...events[2].job, status:"paused", progress:2};
-  const full = {file:job.file,record_version:job.record_version,model:"cpu-model",
+  const full = {fingerprint:job.fingerprint,file:job.file,record_version:job.record_version,model:"cpu-model",
     backend:"eigen",visits:160,pick_version:2,perspective:"black",positions};
   const old = {job,analysis:{...full,positions:positions.slice(0,2)}};
   const next = {...job,job_id:"new",seq:0,status:"running",progress:0};
   for(const saved of [null,full]) {
     const detail = {file:job.file,record_version:job.record_version,moves:variation.moves,analysis:saved};
+    assert.equal(mergeReview(detail,old,{...next,analysis:{...full,fingerprint:"other",positions:[]}}),"ignore");
     let state = mergeReview(detail,old,next).accepted;
     assert.equal(state.analysis,saved);
     state = mergeReview(detail,state,{...next,analysis:{...full,positions:[]}}).accepted;

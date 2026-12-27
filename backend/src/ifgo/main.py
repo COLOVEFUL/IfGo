@@ -16,8 +16,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.requests import HTTPConnection  # noqa: TC002
 
+from ifgo import asgi, runtime, settings
 from ifgo import contracts as wire
-from ifgo import runtime, settings
 from ifgo.errors import err_detail
 from ifgo.library import RecordIndex
 from ifgo.review.routes import ReviewAPI
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from ifgo.trials import TrialStore
 
 
-from ifgo.api import analysis, engine, game, service
+from ifgo.api import analysis, engine, game, service, storage, study
 from ifgo.api import records as records_api
 from ifgo.api.analysis import hint, hint_stream, hint_variation, territory
 from ifgo.api.engine import engine_download, engine_select, engine_status
@@ -155,7 +155,7 @@ def _standalone_state():
 
 runtime.fallback = _standalone_state
 router = APIRouter()
-for section in (game, analysis, records_api, engine, service):
+for section in (game, analysis, records_api, engine, service, study, storage):
     router.include_router(section.router)
 review = ReviewAPI(current_state, review_takeover)
 router.include_router(review.router)
@@ -198,7 +198,7 @@ def create_app(
         lifespan=lifespan,
     )
     api.state.ifgo = local
-    api.add_middleware(runtime.ApplicationScope, resolve=lambda: state if _default else local)
+    api.add_middleware(asgi.ApplicationScope, resolve=lambda: state if _default else local)
     api.exception_handler(HTTPException)(http_exc_handler)
     api.include_router(router, responses=wire.ERRORS)
     static = settings.FRONTEND_DIST

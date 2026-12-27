@@ -43,6 +43,7 @@ def check(root):
     if actual != version:
         raise SystemExit(f"需要 Node {version}，当前为 {actual}")
     run(root, sys.executable, "-B", "tools/test_delivery.py")
+    run(root, sys.executable, "-B", "tools/test_stability.py")
     run(back, "uv", "sync", "--locked", "--group", "dev", "--python", "3.12")
     for step in (["ruff", "check", "."], ["ty", "check", "src"], ["pytest", "-q"]):
         run(back, "uv", "run", "--no-sync", *step)

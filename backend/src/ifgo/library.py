@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import time
+from bisect import bisect_left
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -17,6 +18,8 @@ from ifgo.sgf import parse_sgf
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from ifgo.review.jobs import ReviewJob
 
 log = logging.getLogger(__name__)
 BATCH = 30
@@ -147,8 +150,14 @@ class RecordIndex:
         self.entries: dict[str, dict] = {}
         self.views: dict[str, dict] = {}
         self.rows: list[dict] = []
+        # 键按升序供二分定位，展示行按相反顺序存放，常见冷扫描向尾部追加。
+        self._order: list[tuple[int, str]] = []
+        self._rank: dict[str, tuple[int, str]] = {}
+        self._broken: set[str] = set()
+        self._published = False
         self.task: asyncio.Task | None = None
         self.first = asyncio.Event()
+        self.initialized = asyncio.Event()
         self.scanned = self.found = self.invalid = 0
         self.revision = 0
         self.last = 0.0
@@ -169,6 +178,8 @@ class RecordIndex:
         if not force and self.loaded and time.monotonic() - self.last < REFRESH_SECONDS:
             return
         self._verify = verify
+        if not self.loaded:
+            self.initialized.clear()
         self.task = asyncio.create_task(self._refresh())
 
     async def _refresh(self) -> None:
@@ -176,7 +187,7 @@ class RecordIndex:
             if not self.loaded:
                 cached = await asyncio.to_thread(_read_index, self.path)
                 # 旧索引没有开局指纹，重新建立元数据但保留已记录的续看位置。
-                self.entries = {
+                entries = {
                     k: v for k, v in cached.get("entries", {}).items() if "opening" in v
                 }
                 existing = await asyncio.to_thread(_read_views, self.views_path)
@@ -192,7 +203,10 @@ class RecordIndex:
                     and type(v.get("time")) is int
                     and isinstance(v.get("version"), str)
                 }
+                # 同步发布两个集合，避免启动时早到的单笔保存覆盖持久化的其他游标。
+                self.entries = entries
                 self.loaded = True
+                self.initialized.set()
                 if legacy:
                     # 新文件成功写盘前保留原索引中的用户记录。
                     self._views_changed = True
@@ -208,6 +222,7 @@ class RecordIndex:
             log.exception("更新棋谱索引失败")
             self._scan_failed = True
         finally:
+            self.initialized.set()
             self.first.set()
             self.last = time.monotonic()
 
@@ -216,7 +231,8 @@ class RecordIndex:
         self.found = len(files)
         self.scanned = 0
         names = {name for name, _ in files}
-        dirty = set(self.entries) != names
+        removed = self.entries.keys() - names
+        dirty = bool(removed or names - self.entries.keys())
         self.entries = {k: v for k, v in self.entries.items() if k in names}
         # 移动或暂时离线的原谱仍有个人记录，只在显示时核对来源。
         files.sort(
@@ -233,42 +249,69 @@ class RecordIndex:
         for name, sig in pending:
             if name in previous and previous[name]["sig"][:3] != sig[:3]:
                 self.entries.pop(name, None)
-        if not self.rows or dirty or pending:
-            self._publish()
+        # 旧行在文件消失或内容疑似更改时立即退出分页。首次载入仅排序一次。
+        hidden = removed | (previous.keys() - self.entries.keys())
+        if hidden:
+            self._hide(hidden)
+        if not self._published:
+            # 从磁盘读回索引后、盘点结束前也可能已有游标写入。
+            # 排序始终以完整保留集合和当前游标为准。
+            self._update_rows(self.entries)
+            self._published = True
         for i in range(0, len(pending), BATCH):
             chunk = await asyncio.to_thread(
                 _read_batch, self.root, pending[i : i + BATCH], previous, verify
             )
-            dirty |= any(previous.get(name) != row for name, row in chunk.items())
+            changed = [name for name, row in chunk.items() if self.entries.get(name) != row]
             self.entries.update(chunk)
             self.scanned += len(chunk)
-            if i == 0 or i % (BATCH * 6) == 0:
-                self._publish()
-        if dirty or pending:
-            self._publish()
+            if changed:
+                dirty = True
+                self._update_rows(changed)
         if dirty or self._write_failed or self.view_error:
             self._save()
 
-    def _publish(self) -> None:
-        ordered = []
-        self.invalid = 0
-        for name, entry in self.entries.items():
-            if not entry["item"]:
-                self.invalid += 1
-                continue
+    def _hide(self, names: set[str]) -> None:
+        self._broken.difference_update(names)
+        for name in names:
+            self._rank.pop(name, None)
+        self._order = [key for key in self._order if key[1] not in names]
+        self.rows = [row for row in self.rows if row["file"] not in names]
+        self.invalid = len(self._broken)
+        self.revision += 1
+
+    def _update_rows(self, names) -> None:
+        initial = not self._order and len(names) > BATCH
+        fresh = []
+        for name in names:
+            entry = self.entries[name]
+            old = self._rank.pop(name, None)
+            if old is not None:
+                index = bisect_left(self._order, old)
+                self.rows.pop(len(self._order) - index - 1)
+                self._order.pop(index)
+            self._broken.discard(name)
             item = entry["item"]
+            if not item:
+                self._broken.add(name)
+                continue
             view = self.views.get(name, {})
             if view.get("version") != entry["version"] or view.get("cursor", 0) > item["moves"]:
                 view = {}
-            recent = max(entry["sig"][0], view.get("time", 0))
-            ordered.append(
-                (
-                    recent,
-                    name,
-                    {**item, "cursor": view.get("cursor"), "record_version": entry["version"]},
-                )
-            )
-        self.rows = [x[2] for x in sorted(ordered, reverse=True)]
+            key = (max(entry["sig"][0], view.get("time", 0)), name)
+            row = {**item, "cursor": view.get("cursor"), "record_version": entry["version"]}
+            self._rank[name] = key
+            if initial:
+                fresh.append((key, row))
+            else:
+                pos = bisect_left(self._order, key)
+                self.rows.insert(len(self._order) - pos, row)
+                self._order.insert(pos, key)
+        if initial:
+            fresh.sort()
+            self._order = [k for k, _ in fresh]
+            self.rows = [row for _, row in reversed(fresh)]
+        self.invalid = len(self._broken)
         self.revision += 1
         if len(self.rows) >= BATCH:
             self.first.set()
@@ -282,7 +325,8 @@ class RecordIndex:
             and 0 <= cursor <= entry["item"]["moves"]
         ):
             self.views[file] = {"version": version, "cursor": cursor, "time": time.time_ns()}
-            self._publish()
+            if self._published:
+                self._update_rows([file])
             self._views_changed = True
             self._save(entries=False)
             return True
@@ -335,11 +379,11 @@ class RecordIndex:
         if self._writer:
             await self._writer
 
-    def page(self, offset: int, limit: int, jobs: dict) -> dict:
+    def page(self, offset: int, limit: int, jobs: dict[str, ReviewJob]) -> dict:
         items = []
         for row in self.rows[offset : offset + limit]:
-            job = jobs.get(row["file"], {})
-            status = job.get("status") if job.get("version") == row["record_version"] else None
+            job = jobs.get(row["file"])
+            status = job.status if job and job.version == row["record_version"] else None
             if status == "done" and not row["analyzed"]:
                 status = None
             items.append(

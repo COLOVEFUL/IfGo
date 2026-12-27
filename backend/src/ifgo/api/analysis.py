@@ -26,6 +26,7 @@ from ifgo.katago import EngineError
 from ifgo.records.identity import RecordStamp
 from ifgo.records.source import _load_record
 from ifgo.runtime import current_state
+from ifgo.transport_errors import map_failures
 from ifgo.variations import variation_stream
 
 router = APIRouter()
@@ -134,6 +135,7 @@ async def territory(position_id: str | None = None) -> dict:
 
 
 @router.post("/api/hint/variation", response_class=StreamingResponse, responses=NDJSON)
+@map_failures
 async def hint_variation(req: VariationReq) -> StreamingResponse:
     """只读推演，复盘和对局都从点击时的局面和候选主线出发。"""
     local = current_state()

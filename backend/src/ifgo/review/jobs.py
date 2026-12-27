@@ -9,14 +9,14 @@ import logging
 import time
 import uuid
 from collections import OrderedDict
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 
 from ifgo import settings
 from ifgo.contracts import ReviewSnapshot, review_event
-from ifgo.errors import RecordError, err_detail, payload_of
+from ifgo.errors import OperationError, RecordError, payload_of
 from ifgo.katago import Analysis, EngineError
 from ifgo.records.source import _load_record, _read_review_analysis, _record_key, _record_path
 from ifgo.review_cache import (
@@ -31,6 +31,7 @@ from ifgo.rules import opponent
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from ifgo.engine_process import KataGoEngine
     from ifgo.sgf import SgfGame
 
 log = logging.getLogger(__name__)
@@ -89,10 +90,61 @@ def _check_positions(valid: bool) -> None:
         raise EngineError(code="review.invalid_result")
 
 
+@dataclass(slots=True)
+class ReviewJob:
+    file: str
+    version: str
+    size: int
+    mtime: int
+    total: int
+    status: Literal["queued", "running", "paused", "done", "error"]
+    gate: asyncio.Event
+    job_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    task: asyncio.Task = field(init=False, repr=False)
+    engine: KataGoEngine | None = None
+    analysis: dict | None = None
+    fingerprint: str | None = None
+    model: str | None = None
+    backend: str | None = None
+    visits: int | None = None
+    eta: int | None = None
+    error: dict | None = None
+    progress: int = 0
+    seq: int = 0
+
+    def bind(self, meta: dict):
+        self.model, self.backend = meta["model"], meta["backend"]
+        self.visits, self.fingerprint = meta["visits"], meta["fingerprint"]
+
+    def complete(self):
+        self.progress, self.status = self.total, "done"
+        self.analysis = None
+
+
+def _metadata(engine, job: ReviewJob, req, game) -> dict:
+    fingerprint = getattr(engine, "fingerprint", None)
+    if not isinstance(fingerprint, str) or not fingerprint:
+        raise EngineError(code="review.invalid_result")
+    return {
+        "fingerprint": fingerprint,
+        "file": req.file,
+        "visits": settings.review_visits(is_gpu=engine.is_gpu),
+        "perspective": "black",
+        "pick_version": 2,
+        "model": engine.model.name,
+        "backend": engine.backend,
+        "record_mtime_ns": job.mtime,
+        "record_size": job.size,
+        "record_version": job.version,
+        "opening": review_opening(game),
+    }
+
+
 class ReviewJobs:
     def __init__(self, host):
         self.host = host
-        self.active: dict[str, dict] = {}
+        self.cleaning = False
+        self.active: dict[str, ReviewJob] = {}
         self.recent: OrderedDict[str, dict] = OrderedDict()
         self.controls: dict[str, asyncio.Lock] = {}
         self.users: dict[str, int] = {}
@@ -111,12 +163,13 @@ class ReviewJobs:
                 del self.controls[key], self.users[key]
 
     @staticmethod
-    def snapshot(job, *, prefix=False):
+    def snapshot(job: ReviewJob, *, prefix=False):
         data = {
-            k: job[k]
+            k: getattr(job, k)
             for k in (
                 "file",
                 "job_id",
+                "fingerprint",
                 "seq",
                 "status",
                 "progress",
@@ -127,15 +180,15 @@ class ReviewJobs:
                 "backend",
                 "error",
             )
-            if k in job
+            if getattr(job, k) is not None
         }
-        data["record_version"] = job["version"]
-        if prefix and job.get("analysis"):
-            data["analysis"] = job["analysis"]
+        data["record_version"] = job.version
+        if prefix and job.analysis:
+            data["analysis"] = job.analysis
         return ReviewSnapshot.model_validate(data).model_dump(exclude_unset=True)
 
-    async def notify(self, job, kind="review_status", *, snapshot=False, **extra):
-        job["seq"] += 1
+    async def notify(self, job: ReviewJob, kind="review_status", *, snapshot=False, **extra):
+        job.seq += 1
         event = {"type": kind, "job": self.snapshot(job, prefix=snapshot), **extra}
         review_event.validate_python(event)
         await self.host.broadcast(event)
@@ -145,7 +198,7 @@ class ReviewJobs:
         async with self.control(key):
             _, _, version = _load_record(key)
             if version != record_version:
-                raise HTTPException(409, err_detail("record.stale"))
+                raise OperationError(reason="conflict", code="record.stale")
             live = self.active.get(key)
             snap = self.snapshot(live, prefix=True) if live else self.recent.get(key)
             if snap and snap["record_version"] == version:
@@ -153,37 +206,41 @@ class ReviewJobs:
             return {"kind": "idle", "status": "paused"}
 
     async def submit(self, req: ReviewReq):
+        if self.cleaning:
+            raise OperationError(reason="conflict", code="space.busy")
         key = _record_key(_record_path(req.file))
         async with self.control(key):
             return await self._submit_review(req.model_copy(update={"file": key}))
 
-    def _check_review(self, job: dict, path: Path) -> None:
-        if self.active.get(job["file"]) is not job or self.host.engine.engine is not job["engine"]:
+    def _check_review(self, job: ReviewJob, path: Path) -> None:
+        if self.active.get(job.file) is not job or self.host.engine.engine is not job.engine:
             raise EngineError(code="engine.exited")
         stat = path.stat()
-        if stat.st_mtime_ns != job["mtime"] or stat.st_size != job["size"]:
+        if stat.st_mtime_ns != job.mtime or stat.st_size != job.size:
             raise RecordError(code="record.stale")
 
     async def _advance_review(
-        self, job: dict, game: SgfGame, path: Path, partial: Path, metadata: dict
+        self, job: ReviewJob, game: SgfGame, path: Path, partial: Path, metadata: dict
     ) -> None:
-        engine = job["engine"]
-        total = job["total"]
+        engine = job.engine
+        assert engine is not None
+        assert job.analysis is not None
+        total = job.total
         times: list[float] = []
-        while job["progress"] < total:
-            await job["gate"].wait()
+        while job.progress < total:
+            await job.gate.wait()
             if self.queue.locked():
-                job["status"] = "queued"
+                job.status = "queued"
                 await self.notify(job)
             async with self.queue:
-                if not job["gate"].is_set():
+                if not job.gate.is_set():
                     continue
-                if job["status"] == "queued":
-                    job["status"] = "running"
+                if job.status == "queued":
+                    job.status = "running"
                     await self.notify(job)
-                while job["progress"] < total and job["gate"].is_set():
+                while job.progress < total and job.gate.is_set():
                     self._check_review(job, path)
-                    n = job["progress"]
+                    n = job.progress
                     start = time.monotonic()
                     ana = await engine.analyze(
                         list(game.moves[:n]),
@@ -195,7 +252,7 @@ class ReviewJobs:
                         priority=-100,
                         strict_review=True,
                     )
-                    await asyncio.to_thread(_verify_source, path, job["version"])
+                    await asyncio.to_thread(_verify_source, path, job.version)
                     self._check_review(job, path)
                     position = {
                         "n": n,
@@ -208,37 +265,26 @@ class ReviewJobs:
                     # 先验证未经舍入的原始值，避免越界值和布尔值被取整为合法归属。
                     position["ownership"] = [round(v, 3) for v in ana.ownership]
                     await _review_write(append_position, partial, metadata, position)
-                    await asyncio.to_thread(_verify_source, path, job["version"])
+                    await asyncio.to_thread(_verify_source, path, job.version)
                     self._check_review(job, path)
-                    job["analysis"]["positions"].append(position)
-                    job["progress"] = n + 1
+                    job.analysis["positions"].append(position)
+                    job.progress = n + 1
                     times.append(time.monotonic() - start)
                     if len(times) >= 3:
-                        job["eta"] = round(sum(times[-12:]) / min(12, len(times)) * (total - n - 1))
+                        job.eta = round(sum(times[-12:]) / min(12, len(times)) * (total - n - 1))
                     await self.notify(job, "review_progress", position=position)
 
-    async def _run_review(self, job: dict, req: ReviewReq, game: SgfGame, path: Path) -> None:
+    async def _run_review(self, job: ReviewJob, req: ReviewReq, game: SgfGame, path: Path) -> None:
         try:
             # 引擎就绪和首报都可能很慢，其他页面要先获知新任务，移除旧作业的断点。
-            if job["seq"] == 0:
+            if job.seq == 0:
                 await self.notify(job)
-            engine = job["engine"] = await self.host.engine.ensure_started()
+            engine = job.engine = await self.host.engine.ensure_started()
             self._check_review(job, path)
-            metadata = {
-                "file": req.file,
-                "visits": settings.review_visits(is_gpu=engine.is_gpu),
-                "perspective": "black",
-                "pick_version": 2,
-                "model": engine.model.name,
-                "backend": engine.backend,
-                "record_mtime_ns": job["mtime"],
-                "record_size": job["size"],
-                "record_version": job["version"],
-                "opening": review_opening(game),
-            }
-            job.update({k: metadata[k] for k in ("model", "backend", "visits")})
+            metadata = _metadata(engine, job, req, game)
+            job.bind(metadata)
             partial = path.with_suffix(".analysis.partial.ndjson")
-            total = job["total"]
+            total = job.total
             cached = (
                 None if req.force else await asyncio.to_thread(_read_review_analysis, path, game)
             )
@@ -249,52 +295,52 @@ class ReviewJobs:
             )
             if prefix or not _review_matches(cached, metadata, game):
                 data = metadata | {"positions": prefix}
-                job.update(analysis=data, progress=len(prefix))
+                job.analysis, job.progress = data, len(prefix)
                 if prefix:
-                    await asyncio.to_thread(_verify_source, path, job["version"])
+                    await asyncio.to_thread(_verify_source, path, job.version)
                     self._check_review(job, path)
                     await self.notify(job, snapshot=True)
                 await self._advance_review(job, game, path, partial, metadata)
                 output = path.with_suffix(".analysis.json")
                 _check_positions(_review_matches(data, metadata, game))
                 temporary = await _review_write(write_complete, output, data)
-                await asyncio.to_thread(_verify_source, path, job["version"])
+                await asyncio.to_thread(_verify_source, path, job.version)
                 self._check_review(job, path)
                 temporary.replace(output)
                 with contextlib.suppress(OSError):
                     partial.unlink(missing_ok=True)
             else:
                 # 命中完整缓存亦须重验，真正发布后直接进入终态，不再引入新的切换窗口。
-                await asyncio.to_thread(_verify_source, path, job["version"])
+                await asyncio.to_thread(_verify_source, path, job.version)
                 self._check_review(job, path)
-            job.update(done=True, status="done", progress=total)
+            job.complete()
             self.host.refresh_records()
-            job.pop("analysis", None)
+            job.analysis = None
             await self.notify(job, "review_done")
         except Exception as exc:
             log.exception("复盘分析失败")
-            job.update(error=payload_of(exc), status="error")
-            job.pop("analysis", None)
-            await self.notify(job, "review_error", error=job["error"])
+            job.error, job.status = payload_of(exc), "error"
+            job.analysis = None
+            await self.notify(job, "review_error", error=job.error)
         finally:
             if self.active.get(req.file) is job:
                 self.active.pop(req.file)
-                if job["status"] in {"done", "error"}:
+                if job.status in {"done", "error"}:
                     self.recent[req.file] = self.snapshot(job)
                     if len(self.recent) > 32:
                         self.recent.popitem(last=False)
-            job.pop("engine", None)
-            job.pop("analysis", None)
+            job.engine = None
+            job.analysis = None
 
-    def _replace(self, job, req, version):
-        return job["version"] != version or (
-            job["status"] == "paused"
+    def _replace(self, job: ReviewJob, req, version):
+        return job.version != version or (
+            job.status == "paused"
             and (
                 req.force
                 or (
                     req.action == "resume"
-                    and job.get("engine") is not None
-                    and job["engine"] is not self.host.engine.engine
+                    and job.engine is not None
+                    and job.engine is not self.host.engine.engine
                 )
             )
         )
@@ -302,26 +348,26 @@ class ReviewJobs:
     async def _submit_review(self, req: ReviewReq) -> dict:
         sgf, path, version = _load_record(req.file)
         if req.record_version is not None and req.record_version != version:
-            raise HTTPException(409, err_detail("record.stale"))
+            raise OperationError(reason="conflict", code="record.stale")
         job = self.active.get(req.file)
         pause = req.action in {"pause", "current"}
-        if job and job["status"] not in {"done", "error"} and not job["task"].done():
+        if job and job.status not in {"done", "error"} and not job.task.done():
             if self._replace(job, req, version):
-                job["task"].cancel()
-                await asyncio.gather(job["task"], return_exceptions=True)
+                job.task.cancel()
+                await asyncio.gather(job.task, return_exceptions=True)
                 if self.active.get(req.file) is job:
                     del self.active[req.file]
                 # 取消期间文件可能再次被外部替换，不能把旧请求套到新内容。
                 sgf, path, version = _load_record(req.file)
                 if req.record_version is not None and req.record_version != version:
-                    raise HTTPException(409, err_detail("record.stale"))
+                    raise OperationError(reason="conflict", code="record.stale")
             else:
                 if pause:
-                    job["gate"].clear()
-                    job["status"] = "paused"
-                elif req.action == "resume" and job["status"] == "paused":
-                    job["status"] = "queued" if self.queue.locked() else "running"
-                    job["gate"].set()
+                    job.gate.clear()
+                    job.status = "paused"
+                elif req.action == "resume" and job.status == "paused":
+                    job.status = "queued" if self.queue.locked() else "running"
+                    job.gate.set()
                 if req.action != "auto":
                     await self.notify(job)
                 return {
@@ -335,19 +381,15 @@ class ReviewJobs:
         stat = path.stat()
         gate = asyncio.Event()
         gate.set()
-        job = {
-            "file": req.file,
-            "job_id": uuid.uuid4().hex,
-            "seq": 0,
-            "progress": 0,
-            "done": False,
-            "total": len(sgf.moves) + 1,
-            "status": "queued" if self.queue.locked() else "running",
-            "gate": gate,
-            "version": version,
-            "mtime": stat.st_mtime_ns,
-            "size": stat.st_size,
-        }
+        job = ReviewJob(
+            file=req.file,
+            total=len(sgf.moves) + 1,
+            gate=gate,
+            version=version,
+            status="queued" if self.queue.locked() else "running",
+            mtime=stat.st_mtime_ns,
+            size=stat.st_size,
+        )
         self.active[req.file] = job
-        job["task"] = asyncio.create_task(self._run_review(job, req, sgf, path))
+        job.task = asyncio.create_task(self._run_review(job, req, sgf, path))
         return {"kind": "job", "job": self.snapshot(job)}
