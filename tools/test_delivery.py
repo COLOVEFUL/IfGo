@@ -12,8 +12,8 @@ from rehearse import execute
 
 class PrepareTests(unittest.TestCase):
     def test_interrupted_install_never_claims_ready(self):
-        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp)):
-            env = Path(tmp)/"backend/.venv"
+        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp).resolve()):
+            env = launch.ROOT / "backend/.venv"
             exe = env/"Scripts/python.exe"
             exe.parent.mkdir(parents=True)
             exe.touch()
@@ -44,8 +44,8 @@ class PrepareTests(unittest.TestCase):
             self.assertEqual(stamp.read_text(),ident["build"])
 
     def test_residual_environment_repairs_before_sync(self):
-        with TemporaryDirectory() as tmp, patch.object(launch,"ROOT",Path(tmp)):
-            env = Path(tmp)/"backend/.venv"
+        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp).resolve()):
+            env = launch.ROOT / "backend/.venv"
             env.mkdir(parents=True)
             (env/"CACHEDIR.TAG").touch()
             with patch.object(launch.subprocess,"run") as run:
@@ -56,8 +56,8 @@ class PrepareTests(unittest.TestCase):
                 self.assertEqual(calls[2][-3:],["-m","ifgo","--help"])
 
     def test_source_upgrade_detects_stale_page(self):
-        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp)):
-            index = Path(tmp) / "frontend/dist/index.html"
+        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp).resolve()):
+            index = launch.ROOT / "frontend/dist/index.html"
             index.parent.mkdir(parents=True)
             self.assertFalse(launch.source_page_ready())
             index.write_text("<title>PlayGo</title>", encoding="utf-8")
