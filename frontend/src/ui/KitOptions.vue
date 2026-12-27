@@ -1,10 +1,35 @@
 <script setup lang="ts">
+import { onBeforeUnmount, ref, shallowRef } from "vue";
 import UiButton from "./UiButton.vue";
 import { t, type MsgKey } from "../i18n";
 import { boards, pieces, presets, signals } from "../kit";
+import { sfx } from "../audio";
+import { defaultSounds, soundKinds, tones, type SoundChoices, type SoundKind, type Tone } from "../sound-options";
 import Icon from "./Icon.vue";
+const emit = defineEmits<{ apply: [choices: SoundChoices] }>();
 const groups = { surface: boards, piece: pieces, signal: signals };
 const text = (key: string) => t(("kit." + key) as MsgKey);
+const layer = ref("preset");
+const sounds = shallowRef(sfx.choices);
+const unavailable = ref(false);
+
+function stopPreview() {
+  sfx.stopPreview();
+  unavailable.value = false;
+}
+async function listen(kind?: SoundKind) {
+  unavailable.value = false;
+  if (!await sfx.preview(sounds.value, kind)) unavailable.value = true;
+}
+function select(kind: SoundKind, tone: Tone) {
+  sounds.value = { ...sounds.value, [kind]: tone };
+  void listen(kind);
+}
+function resetSounds() {
+  stopPreview();
+  sounds.value = defaultSounds;
+}
+onBeforeUnmount(stopPreview);
 </script>
 
 <template>
@@ -21,16 +46,18 @@ const text = (key: string) => t(("kit." + key) as MsgKey);
       </div>
       <p>{{ t("kit.tip") }}</p>
     </div>
-    <div class="kit-fields" data-layer="preset">
-      <div class="kit-tabs seg">
-        <button
-          v-for="key in ['preset', 'surface', 'piece', 'signal']"
+    <div class="kit-fields" :data-layer="layer">
+      <div class="kit-tabs seg" role="group" :aria-label="t('kit.settings')">
+        <UiButton
+          v-for="key in ['preset', 'surface', 'piece', 'signal', 'sounds']"
           :key="key"
+          variant="choice"
           :data-layer-choice="key"
-          :aria-pressed="key === 'preset'"
+          :pressed="key === layer"
+          @click="layer = key; stopPreview()"
         >
           {{ text(key) }}
-        </button>
+        </UiButton>
       </div>
       <section>
         <h3>{{ t("kit.preset") }}</h3>
@@ -53,11 +80,39 @@ const text = (key: string) => t(("kit." + key) as MsgKey);
           </button>
         </div>
       </section>
+      <section class="kit-sounds">
+        <div class="sound-head">
+          <h3><Icon name="sound" />{{ t("kit.sounds") }}</h3>
+          <UiButton
+            id="kit-listen"
+            :disabled="sounds.stone === 'off' && sounds.capture === 'off'"
+            @click="listen()"
+          >
+            <Icon name="play" />{{ t("kit.listen") }}
+          </UiButton>
+        </div>
+        <div v-for="kind in soundKinds" :key="kind" class="sound-row">
+          <span :id="'label-' + kind">{{ text(kind) }}</span>
+          <div class="sound-options" role="group" :aria-labelledby="'label-' + kind" :data-sound="kind">
+            <UiButton
+              v-for="tone in tones"
+              :key="tone"
+              variant="choice"
+              :data-tone="tone"
+              :pressed="sounds[kind] === tone"
+              @click="select(kind, tone)"
+            >
+              {{ tone === "off" ? t("kit.off") : t(`kit.${kind}.${tone}`) }}
+            </UiButton>
+          </div>
+        </div>
+        <p v-if="unavailable" role="status">{{ t("kit.unavailable") }}</p>
+      </section>
     </div>
   </div>
   <div class="kit-actions">
-    <UiButton id="kit-reset">{{ t("kit.reset") }}</UiButton>
+    <UiButton id="kit-reset" @click="resetSounds">{{ t("kit.reset") }}</UiButton>
     <UiButton data-cancel>{{ t("kit.cancel") }}</UiButton>
-    <UiButton variant="primary" id="kit-apply">{{ t("kit.apply") }}</UiButton>
+    <UiButton variant="primary" id="kit-apply" @click="emit('apply', sounds)">{{ t("kit.apply") }}</UiButton>
   </div>
 </template>

@@ -95,6 +95,7 @@ def build(destination):
             "index.html",
             "package.json",
             "package-lock.json",
+            "src/sounds/stones.wav",
             "tsconfig.json",
             "vite.config.ts",
         ):

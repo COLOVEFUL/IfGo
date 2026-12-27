@@ -31,8 +31,7 @@ import { beforeLastStone } from "../domain/format";
 import { closeDialog, showDialog, toast } from "../ui/dialog";
 
 const BLACK = 1;
-let captureTimer = 0;
-untilExit.addEventListener("abort", () => clearTimeout(captureTimer), { once: true });
+untilExit.addEventListener("abort", () => sfx.dispose(), { once: true });
 
 const view = viewSlot<{
   board: GoBoard;
@@ -143,6 +142,7 @@ export function initPlay(labels: HintLabels): void {
     onHover: (point) => panel.hover(point),
     onPlay: async (p) => {
       if (!isScreen("play") || !isHumanTurn()) return;
+      void sfx.prepare();
       try {
         await command("/api/game/move", { point: p, revision: requireRevision() });
       } catch (e) {
@@ -214,10 +214,12 @@ export function syncMenuGame(game: GameState | null, info?: SessionInfo): void {
 }
 
 export function activatePlay(): void {
+  void sfx.prepare();
   view.current.panel.syncRecent();
   if (state) applyState(state, true);
 }
 export function deactivatePlay(): void {
+  sfx.cancelCapture();
   view.current.panel.close();
   hintAbort?.abort();
   hintAbort = null;
@@ -530,12 +532,9 @@ function applyState(s: GameState, force = false): void {
     const m = s.moves[s.moves.length - 1];
     const captured = m.captured.map((p) => ({ point: p, color: m.color === BLACK ? 2 : 1 }));
     view.current.board.playMove(s.board, m.point, m.color, captured);
-    sfx.stone();
-    if (captured.length) {
-      clearTimeout(captureTimer);
-      captureTimer = window.setTimeout(() => sfx.capture(), 120);
-    }
+    if (m.point !== null && isScreen("play")) sfx.move(captured.length);
   } else {
+    if (prev && (prev.id !== s.id || s.moves.length < prev.moves.length)) sfx.cancelCapture();
     view.current.board.setPosition(s.board, s.last_move, s.to_play);
   }
 

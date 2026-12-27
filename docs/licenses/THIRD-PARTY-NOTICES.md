@@ -39,7 +39,16 @@ Vue 3.5.48 用于复盘任务和关键手列表，随本地构建产物分发。
 
 构建工具本身无需在用户机器上安装。
 
+## 棋子音效
+
+`frontend/src/sounds/stones.wav` 随前端离线分发。以下录音均以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 发布，取自 Freesound 的公开 Ogg 试听文件，经剪辑、叠混、均衡、音量调整和淡出处理。
+
+- billhails2 的 [GoStoneSounds.ogg](https://freesound.org/people/billhails2/sounds/588317/) 录下云子敲击两种木棋盘的声音。四种落子声都保留了这份录音的木盘共鸣。
+- FOSSarts 的 [small stones dropped on wooden table 1](https://freesound.org/people/FOSSarts/sounds/740544/) 录下小石子落在木桌上的碰撞声，用于「轻碰」。
+- taure 的 [Board Game Pieces.WAV](https://freesound.org/people/taure/sounds/555190/) 提供木制棋子接触和滑动的声音，用于「厚木」「清脆」「轻柔」「木响」和「轻扫」。
+- KaleidacousticsAudio 的 [Marbles_Bouncing on wooden floor 1.wav](https://freesound.org/people/KaleidacousticsAudio/sounds/628994/) 提供玻璃珠撞击木面的声音，用于「厚木」和「珠落」。
+- IENBA 的 [Chess Pieces Drop](https://freesound.org/people/IENBA/sounds/755250/) 用于「木响」。Solar01 的 [Glass Marbles Rolling on Wood.wav](https://freesound.org/people/Solar01/sounds/661650/) 用于「珠落」。
+
 ## 其他
 
-- 音效由 WebAudio 实时合成，未打包任何音频资源
 - 字体使用操作系统自带字体栈（KaiTi / SimSun / Microsoft YaHei / Georgia 等），未分发字体文件

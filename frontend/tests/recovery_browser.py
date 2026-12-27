@@ -426,6 +426,151 @@ def two_tabs(ctx, url):
     return b
 
 
+def watch_audio(page):
+    # 保留真实解码和播放，仅记录浏览器收到的片段与起始时间。
+    page.add_init_script("""
+      window.clips = [];
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function(when, offset, duration) {
+        start.call(this, when, offset, duration);
+        clips.push([offset, when, duration, this.buffer.duration]);
+      };
+    """)
+
+
+def sound_settings(ctx, url):
+    page = ctx.new_page()
+    watch_audio(page)
+    menu(page, url)
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+    page.click("#nav-kit")
+    for kind in ("stone", "capture"):
+        group = page.locator(f'[data-sound="{kind}"]')
+        expect(group.locator("button")).to_have_count(5)
+        expect(group.locator('[aria-pressed="true"]')).to_have_attribute("data-tone", "classic")
+    saved = page.evaluate("localStorage.getItem('ifgo.sounds')")
+    page.locator('[data-sound="stone"] [data-tone="wood"]').press("Space")
+    page.wait_for_function("clips.length === 1")
+    page.click('[data-sound="capture"] [data-tone="bright"]')
+    page.wait_for_function("clips.length === 3")
+    page.click('[data-preset="2"]')
+    page.click("#kit-listen")
+    page.wait_for_function("clips.length === 7")
+    played = page.evaluate("clips.map(c => c[0])")
+    assert all(1.5 <= played[i] < 2.5 for i in (0, 3, 5))
+    assert [played[i] for i in (1, 2, 4, 6)] == [4, 4.25, 4, 4.25]
+    assert page.evaluate("localStorage.getItem('ifgo.sounds')") == saved
+    page.click("#kit-apply")
+    page.click("#nav-lang")
+    page.set_viewport_size({"width": 320, "height": 700})
+    page.reload(wait_until="networkidle")
+    page.emulate_media(forced_colors="active")
+    for _ in range(2):
+        page.click("#nav-kit")
+        page.locator('[data-layer-choice="sounds"]').press("Enter")
+        for kind, tone in (("stone", "wood"), ("capture", "bright")):
+            group = page.locator(f'[data-sound="{kind}"]')
+            expect(group.locator('[aria-pressed="true"]')).to_have_attribute("data-tone", tone)
+            expect(group.locator('[data-tone="off"]')).to_be_in_viewport(ratio=1)
+            group.locator('[data-tone="off"]').click()
+        expect(page.locator("#kit-listen")).to_have_accessible_name("Play together")
+        expect(page.locator("#kit-listen")).to_be_disabled()
+        assert page.locator(".kit-picker").evaluate("d=>d.scrollWidth===d.clientWidth")
+        assert page.evaluate("clips.length") == 0
+        page.keyboard.press("Escape")
+    page.click("#nav-kit")
+    page.click("#kit-reset")
+    page.click("#kit-apply")
+    assert page.evaluate("JSON.parse(localStorage.getItem('ifgo.sounds'))") == {
+        "stone": "classic", "capture": "classic",
+    }
+    page.click("#nav-lang")
+    assert not posts
+    page.close()
+    print("通过：独立试听、组合试听、切换搭配、重载、双语窄窗键盘、取消与还原")
+
+
+def stone_sounds(ctx, url):
+    # 沿用双标签场景的 9 路棋局（天元、停着），结束时退回相同前缀。
+    page, silent = ctx.new_page(), ctx.new_page()
+    silent.route("**/assets/*.wav", lambda route: route.fulfill(status=404))
+    for tab, status in ((page, 200), (silent, 404)):
+        watch_audio(tab)
+        menu(tab, url)
+        with tab.expect_response("**/assets/*.wav") as audio:
+            tab.click("#card-resume")
+        assert audio.value.status == status
+        move_count(tab, 2)
+
+    box = board_box(page, "#play-canvas")
+    cell = box["width"] / 10
+
+    def stone(x, y, count):
+        page.mouse.click(box["x"] + (x + 1) * cell, box["y"] + (y + 1) * cell)
+        move_count(page, count)
+
+    stone(0, 0, 3)
+    stone(1, 0, 4)
+    page.click("#btn-pass")
+    move_count(page, 5)
+    stone(0, 1, 6)  # 单提
+    for count in (5, 4):
+        page.click("#btn-undo")
+        move_count(page, count)
+    stone(0, 1, 5)
+    stone(1, 1, 6)
+    page.click("#btn-pass")
+    move_count(page, 7)
+    stone(0, 2, 8)  # 双提
+    move_count(silent, 8)
+    clips = page.evaluate("clips")
+    assert len(clips) == 8
+    assert all(d == 0.25 and length == 6 for _, _, d, length in clips)
+    for index, offset in ((3, 1), (7, 1.25)):
+        assert clips[index][0] == offset
+        assert abs(clips[index][1] - clips[index - 1][1] - 0.12) < 0.001
+    stones = [clips[i][0] for i in (0, 1, 2, 4, 5, 6)]
+    assert all(s in (0, 0.25, 0.5, 0.75) for s in stones)
+    assert all(a != b for a, b in zip(stones, stones[1:]))
+    page.click("#btn-menu")
+    silent.click("#play-canvas", position={"x": 6 * cell, "y": 6 * cell})
+    move_count(silent, 9)
+    for count in range(8, 1, -1):
+        silent.click("#btn-undo")
+        move_count(silent, count)
+    page.click("#card-resume")
+    move_count(page, 2)
+    assert page.evaluate("clips") == clips
+    assert silent.evaluate("clips") == []
+    # 禁止保存偏好时也立即应用。提子声仍响，已静音的落子不响。
+    page.evaluate("""() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "ifgo.sounds") throw new Error("blocked");
+        return set.call(this, key, value);
+      };
+    }""")
+    page.click("#nav-kit")
+    page.click('[data-sound="stone"] [data-tone="off"]')
+    page.click('[data-sound="capture"] [data-tone="soft"]')
+    page.click("#kit-apply")
+    expect(page.locator("#toast")).to_contain_text("浏览器未保存偏好")
+    page.evaluate("clips.length = 0")
+    stone(0, 0, 3)
+    stone(1, 0, 4)
+    page.click("#btn-pass")
+    move_count(page, 5)
+    stone(0, 1, 6)
+    assert page.evaluate("clips.map(c=>c[0])") == [5.5]
+    for count in (5, 4, 3, 2):
+        page.click("#btn-undo")
+        move_count(page, count)
+    page.close()
+    silent.close()
+    print("通过：落盘变化、单提与多提、停着、悔棋、棋桌静音和音频缺失")
+
+
 def visible_dialog_focus(page):
     return page.evaluate("""() => {
         const dialog = document.querySelector('#dialog');
@@ -2817,12 +2962,14 @@ def main():
                 library_focus_and_safe_text(ctx, url)
                 local_diagnostics(ctx, url)
                 kit_and_library(ctx, url)
+                sound_settings(ctx, url)
                 recent_polling(ctx, url)
                 delayed_detail(ctx,url,folder)
                 delayed_menu(ctx, url)
                 delayed_import_and_keys(ctx, url, folder)
                 setup_choices(ctx, url)
                 page = two_tabs(ctx, url)
+                stone_sounds(ctx, url)
                 component_styles(ctx, url)
                 exit_during_protection(ctx, url)
                 retired_actions(ctx,url)

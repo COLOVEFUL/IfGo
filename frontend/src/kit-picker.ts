@@ -1,4 +1,6 @@
-/** 棋具样式预览。固定示意图只用于比色，不向引擎发送请求。 */
+/** 棋具和音效预览不向引擎发送请求。 */
+import { sfx } from "./audio";
+import type { SoundChoices } from "./sound-options";
 import { paintFace, paintMarker, paintStone } from "./board-art";
 import { t } from "./i18n";
 import { applyKit, kit, presets, type BoardKit } from "./kit";
@@ -54,7 +56,13 @@ export function openKit(): void {
   const modal = document.createElement("dialog");
   modal.className = "kit-picker";
   modal.setAttribute("aria-labelledby", "kit-title");
-  renderView(h(KitOptions), modal);
+  function apply(sounds: SoundChoices) {
+    if (!modal.open) return;
+    const soundSaved = sfx.apply(sounds);
+    if (!applyKit(draft) || !soundSaved) toast(t("kit.unsaved"), true);
+    modal.close();
+  }
+  renderView(h(KitOptions, { onApply: apply }), modal);
   document.body.append(modal);
   const sample = modal.querySelector<HTMLCanvasElement>("#kit-sample")!;
   const update = () => {
@@ -98,18 +106,8 @@ export function openKit(): void {
     if (!modal.open) return;
     const button = (e.target as Element).closest("button");
     if (!button) return;
-    if (button.dataset.layerChoice) {
-      modal.querySelector<HTMLElement>(".kit-fields")!.dataset.layer = button.dataset.layerChoice;
-      modal
-        .querySelectorAll("[data-layer-choice]")
-        .forEach((el) => el.setAttribute("aria-pressed", String(el === button)));
-      return;
-    }
     if (button.hasAttribute("data-cancel")) return modal.close();
-    if (button.id === "kit-apply") {
-      if (!applyKit(draft)) toast(t("kit.unsaved"), true);
-      return modal.close();
-    }
+    if (!button.matches("[data-size], .kit-options button, #kit-reset")) return;
     const { preset, size: boardSize } = button.dataset;
     if (boardSize) size = Number(boardSize);
     if (button.id === "kit-reset") draft = presets[0];

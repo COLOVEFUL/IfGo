@@ -1,69 +1,131 @@
-/** 落子/提子音效（WebAudio 合成，无外部资源）。 */
+import stonesUrl from "./sounds/stones.wav";
+import { readSounds, saveSounds, tones, type SoundChoices, type SoundKind } from "./sound-options";
+
+// 每组依次是四次落盘、单提和多提，每段 250 毫秒。
+const CLIP = 0.25;
+const PLACEMENTS = 4;
+const GROUP = PLACEMENTS + 2;
+const CAPTURE_DELAY = 0.12;
 
 class Sfx {
-  private ctx: AudioContext | null = null;
-  enabled = true;
+  private ctx?: AudioContext;
+  private loading?: Promise<void>;
+  private samples?: AudioBuffer;
+  private selected = readSounds();
+  private last = { game: -1, preview: -1 };
+  private captures = new Map<AudioBufferSourceNode, number>();
+  private previews = new Set<AudioBufferSourceNode>();
+  private previewId = 0;
+  private disposed = false;
 
-  private ac(): AudioContext | null {
-    if (!this.enabled) return null;
-    if (!this.ctx) {
-      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
+  get choices(): SoundChoices {
+    return this.selected;
+  }
+
+  apply(choices: SoundChoices): boolean {
+    this.stopPreview();
+    if (choices.capture !== this.selected.capture) this.cancelCapture();
+    this.selected = { ...choices };
+    return saveSounds(this.selected);
+  }
+
+  private async load(ctx: AudioContext): Promise<void> {
+    const response = await fetch(stonesUrl);
+    if (!response.ok) return;
+    const samples = await ctx.decodeAudioData(await response.arrayBuffer());
+    if (this.ctx === ctx) this.samples = samples;
+  }
+
+  /** 试听与对局共用一次解码。仅试听等待音频，行棋始终立即返回。 */
+  async prepare(): Promise<void> {
+    if (this.disposed) return;
+    try {
+      const AC = window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      const ctx = this.ctx ??= new AC();
+      this.loading ??= this.load(ctx);
+      await Promise.all([this.loading, ctx.state === "suspended" ? ctx.resume() : undefined]);
+    } catch {
+      // 系统限制音频时保持静音。
     }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
-    return this.ctx;
   }
 
-  /** 石子落盘：短噪声脉冲（带通 ~2.4kHz）+ 低频体腔响应 */
-  stone(): void {
-    const ctx = this.ac();
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    // 噪声瞬态
-    const len = Math.floor(ctx.sampleRate * 0.05);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 2400;
-    bp.Q.value = 1.1;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.5, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-    src.connect(bp).connect(g).connect(ctx.destination);
-    src.start(t);
-    // 木质低频
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(310, t);
-    osc.frequency.exponentialRampToValueAtTime(180, t + 0.05);
-    const og = ctx.createGain();
-    og.gain.setValueAtTime(0.16, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    osc.connect(og).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.1);
+  private play(choices: SoundChoices, captured: number, mode: "game" | "preview", delay = 0): boolean {
+    const { ctx, samples } = this;
+    if (!samples || ctx?.state !== "running") return false;
+    const now = ctx.currentTime + delay;
+    const start = (index: number, when: number) => {
+      const source = ctx.createBufferSource();
+      source.buffer = samples;
+      source.connect(ctx.destination);
+      source.start(when, index * CLIP, CLIP);
+      if (mode === "preview") {
+        this.previews.add(source);
+        source.onended = () => this.previews.delete(source);
+      } else if (when > now) {
+        this.captures.set(source, when);
+        source.onended = () => this.captures.delete(source);
+      }
+    };
+    try {
+      if (choices.stone !== "off") {
+        // 试听不改变实战的上一声，相邻两手避开相同录音。
+        const step = 1 + Math.floor(Math.random() * (PLACEMENTS - 1));
+        this.last[mode] = (this.last[mode] + step) % PLACEMENTS;
+        start(tones.indexOf(choices.stone) * GROUP + this.last[mode], now);
+      }
+      if (captured && choices.capture !== "off") {
+        const first = tones.indexOf(choices.capture) * GROUP + PLACEMENTS;
+        start(captured === 1 ? first : first + 1, now + (choices.stone === "off" ? 0 : CAPTURE_DELAY));
+      }
+      return true;
+    } catch {
+      // 播放设备失效也要继续渲染这一手。
+      return false;
+    }
   }
 
-  /** 提子：更轻的滑落声 */
-  capture(): void {
-    const ctx = this.ac();
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(520, t);
-    osc.frequency.exponentialRampToValueAtTime(240, t + 0.09);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.10, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    osc.connect(g).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.14);
+  move(captured: number): void {
+    this.play(this.selected, captured, "game");
+  }
+
+  /** 选项只试听自己的声音，组合试听依次演示单提与多提。 */
+  async preview(choices: SoundChoices, kind?: SoundKind): Promise<boolean> {
+    this.stopPreview();
+    const id = this.previewId;
+    const draft: SoundChoices = {
+      stone: kind === "capture" ? "off" : choices.stone,
+      capture: kind === "stone" ? "off" : choices.capture,
+    };
+    if (draft.stone === "off" && draft.capture === "off") return true;
+    await this.prepare();
+    if (id !== this.previewId) return true;
+    if (!this.play(draft, 1, "preview")) return false;
+    return draft.capture === "off" || this.play(draft, 2, "preview", kind ? 0.4 : 0.65);
+  }
+
+  stopPreview(): void {
+    this.previewId++;
+    for (const source of this.previews) source.stop();
+    this.previews.clear();
+  }
+
+  cancelCapture(): void {
+    // 仅撤销尚未响起的收子声，让已经播放的尾音自然衰减。
+    for (const [source, when] of this.captures) {
+      if (when > source.context.currentTime) source.stop();
+    }
+    this.captures.clear();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.stopPreview();
+    this.cancelCapture();
+    void this.ctx?.close().catch(() => {});
+    this.ctx = undefined;
+    this.samples = undefined;
   }
 }
 

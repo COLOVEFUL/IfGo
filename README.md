@@ -20,6 +20,12 @@ on your own machine, no account, no network required after setup.
   takeover use the original size. If the dialog only offers 19×19 and asks for a restart,
   finish your current game and restart the IfGo server.
 - **Local two-player** — hot-seat play, black first, Chinese (area) scoring
+- **Stone sounds** — In **Board & sound**, choose a placement sound (Yunzi, Deep,
+  Crisp or Soft) and a capture sound (Tap, Wood, Beads or Brush). Either can be off.
+  Select a sound to hear it or use **Play together** to compare single and multiple
+  captures. **Apply** saves your choices. Cancel or Esc keeps your previous settings.
+  Yunzi and Tap are the defaults. Board presets leave sounds unchanged. Games and
+  trial play share these choices. Passing and undoing a move are silent.
 - **Play vs AI** — **20K/15K/10K/5K/1K/1D/3D/5D/7D/9D**, plus
   **Maximum**. The default is 10K. IfGo starts with **Human style** when the
   Human SL model is installed and **Quick practice** otherwise. The page remembers
@@ -132,7 +138,7 @@ on your own machine, no account, no network required after setup.
   your relative setting, including in practice and side-by-side comparisons. Available space
   limits enlargement. Resizing keeps the grid size and the clock running as before.
 - **Keyboard and contrast** — Use Tab to reach buttons, Space or Enter to activate them and Esc to cancel a confirmation. In forced colors, selections are underlined and destructive actions have dashed borders.
-- **Board style** — preview four presets or mix four boards, four stone styles and four AI
+- **Board & sound** — preview four presets or mix four boards, four stone styles and four AI
   marks (Cobalt, Jade, Iris, Ink) for 64 combinations. The default is Kaya, Shell and Cobalt.
   Original green preferences switch to Jade while keeping your board and stones. Grayscale only affects the
   preview. **Apply** remembers your choices in this browser. The clock keeps running.
@@ -393,7 +399,7 @@ Switching languages preserves the board size and position.
 │       ├── hint-history.ts Reuse or analyze the position before the last move
 │       ├── review-quick.ts Validate the record version, move count, turn and estimates
 │       ├── move-grade.ts   Shared win rate and score loss grading for play and review
-│       ├── audio.ts        Stone "clack" synthesized via WebAudio (no assets)
+│       ├── audio.ts        Web Audio playback of local placement and capture recordings
 │       ├── api.ts          REST helper + WebSocket bus with auto-reconnect
 │       ├── types.ts        DTOs mirroring the backend
 │       ├── style.css       Common typography, colors and controls
@@ -407,8 +413,8 @@ Switching languages preserves the board size and position.
 1. Player clicks an intersection → `POST /api/game/move {point, revision}`.
 2. `GameSession.play` validates turn, legality (captures / suicide / superko)
    via `rules.py`, settles the mover's clock, records the move.
-3. The new state is broadcast on `/ws`; the frontend animates the stone and
-   any captures, plays the synthesized sound.
+3. The new state is broadcast on `/ws`. The frontend animates the stone and
+   any captures and plays the corresponding sounds.
 4. In AI mode `schedule_ai()` asks the engine for a move at the selected rank's
    visit budget; the reply is validated against turn state (so undo/new-game
    races can't corrupt the game) and applied the same way.
@@ -478,7 +484,7 @@ WS `/ws` events: `state`, `clocks`, `engine`, `download`, `saved`,
 | Backend tooling | **uv** (deps + venv), **ruff** (lint/format), **pytest** | Built with `uv_build`. Run the local server with `uv run python -m ifgo` |
 | Frontend | **Vue 3 + TypeScript + Canvas 2D, Vite** | Vue renders the desk, records, engines, play, review and dialogs. Canvas handles board drawing and pointer input |
 | Charts | hand-rolled canvas lines, colors validated for CVD | the win-rate curve is one diverging series; a charting library would outweigh it |
-| Audio | WebAudio synthesis | zero audio assets to license or ship |
+| Audio | Web Audio and a local WAV file | [CC0 recordings](docs/licenses/THIRD-PARTY-NOTICES.md#棋子音效) included for offline play |
 | Persistence | plain **SGF** files + JSON analysis cache | open format readable by any Go tool |
 
 ### How KataGo is used (and other open-source software)

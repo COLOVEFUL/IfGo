@@ -16,6 +16,7 @@ export const paths = {
   first: "M5 5v14M17 5l-7 7 7 7",
   last: "M19 5v14M7 5l7 7-7 7",
   play: "M6 4v16l13-8z",
+  sound: "M3 9h4l5-4v14l-5-4H3zM16 9a4.5 4.5 0 0 1 0 6M19 6a8.5 8.5 0 0 1 0 12",
   pause: "M8 4v16M16 4v16",
   home: "M3 10 12 3l9 7v11h-7v-7h-4v7H3z",
   more: "M5 9l7 7 7-7",

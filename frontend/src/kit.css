@@ -30,6 +30,23 @@
 .kit-preview p { color:#506572; font-size:13px; text-align:center; margin:10px 0 0 }
 .kit-preview canvas { display:block; width:min(100%,54vh); margin:auto; border-radius:7px; box-shadow:0 3px 6px #11232c40 }
 .kit-picker.grayscale canvas { filter:grayscale(1) }
+.kit-sounds { display:grid; gap:var(--space-sm); font-size:13px }
+.sound-head,.kit-sounds h3 { display:flex; align-items:center; gap:var(--space-sm) }
+.kit-sounds h3 { margin:0; margin-right:auto }
+.kit-sounds h3 .line-icon { color:var(--jade); width:17px; height:17px }
+#kit-listen { min-height:30px; padding:3px 10px; color:var(--jade); gap:4px }
+#kit-listen .line-icon { width:14px; height:14px }
+.sound-row { display:grid; grid-template-columns:4em minmax(0,1fr); gap:var(--space-sm); align-items:center }
+.sound-row span { color:var(--ink-dim); font-weight:var(--control-weight) }
+.sound-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--space-sm) }
+.sound-options button { padding:5px 1px; min-height:34px; background:#eaf0f2; color:#264653; border:1px solid transparent }
+.kit-sounds button[aria-pressed=true] { background:var(--jade); color:var(--paper); border-color:var(--jade) }
+.kit-sounds p { color:var(--red); margin:0 }
+@media(min-width:801px) and (min-height:741px) and (max-height:850px) {
+  .kit-body,.kit-head,.kit-actions { padding-block:10px }
+  .kit-fields { gap:8px }
+  .kit-options.surface canvas,.kit-options.piece canvas { max-height:36px }
+}
 @media(max-width:800px),(max-height:740px) {
   .kit-fields { align-self:start; align-content:start; min-height:180px }
   .kit-tabs { display:flex }
@@ -38,7 +55,9 @@
   .kit-fields:not([data-layer="preset"]) section:has(.preset),
   .kit-fields:not([data-layer="surface"]) section:has(.surface),
   .kit-fields:not([data-layer="piece"]) section:has(.piece),
-  .kit-fields:not([data-layer="signal"]) section:has(.signal) { display:none }
+  .kit-fields:not([data-layer="signal"]) section:has(.signal),
+  .kit-fields:not([data-layer="sounds"]) .kit-sounds { display:none }
+  .kit-fields .kit-sounds h3 { display:flex }
   .kit-options.preset { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .kit-body { padding:14px; gap:16px; grid-template-columns:1fr 1fr }
   .kit-preview canvas { width:min(100%,47dvh) }
@@ -48,9 +67,13 @@
   .kit-body { grid-template-columns:minmax(0,1fr); padding:12px; gap:12px }
   .kit-head,.kit-actions { padding:10px 12px; gap:5px }
   .kit-actions .btn { padding:8px; font-size:13px }
-  .kit-preview canvas { width:min(100%,max(155px,calc(91dvh - 410px))) }
+  .kit-preview canvas { width:min(100%,max(135px,calc(91dvh - 410px))) }
   .kit-options.preset { grid-template-columns:repeat(4,minmax(0,1fr)) }
   .kit-fields { gap:6px; min-height:148px }
+  .kit-sounds { font-size:12px }
+  .sound-row,.sound-options { gap:4px }
+  .kit-tabs button { font-size:12px; padding-inline:2px }
+  .sound-options button { min-height:36px }
   .kit-options.signal { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-xs) }
   .kit-options button,.kit-size button { padding:4px; font-size:12px }
   .kit-options.signal button { grid-template-columns:minmax(0,1fr); padding:4px 2px; font-size:12px }

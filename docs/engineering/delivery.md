@@ -18,6 +18,8 @@
 
 图标和字标原件见 [品牌资源](../../frontend/src/brand/)。两个 SVG 都在发行白名单中，标签页与顶栏由 Vite 引用，发行包的 README 也可在本地加载图标。
 
+音效白名单只包含 [stones.wav](../../frontend/src/sounds/stones.wav)，共四组，每组依次为四段落子声、单提和多提，每段 250 毫秒。四组分别是云子与轻碰、厚木与木响、清脆与珠落、轻柔与轻扫。播放时两类音效独立选组。Vite 将文件输出到 `frontend/dist/assets/`，构建清单同时记录输入与成品的摘要。录音来源见[第三方声明](../licenses/THIRD-PARTY-NOTICES.md#棋子音效)。
+
 1. 在干净版本上执行检查并准备 CPU 资产。`tools/package_app.py` 在同卷临时目录只复制指定配置、TS、Vue、CSS、Python 运行源码、脚本、许可和双语说明。CPU 白名单含 `eigen-v1.19.0` 的程序、配置、所需 DLL 与 `g170e-b10c128.bin.gz`。核对可执行文件和模型的固定摘要。不复用 `frontend/dist`，npm ci 后全新构建。
 2. `release.json` 与 JS 嵌入同一构建号，协议为 4。`manifest.json` 记录基准提交、工作树标记、格式版本、工具、输入与除清单自身外的发行文件摘要。比对静态入口、构建标识、文件集合和摘要后才重命名。校验用于发现误混和损坏，不提供发行者签名。
 3. 解压到普通用户可写的新目录，`start.bat --verify` 检查文件，`start.bat --prepare` 使用 uv 准备 Python 3.12 和锁定运行依赖。虚拟环境属于安装目录，复制或迁移安装目录后应重新准备。首次直接双击也可联网准备。之后 `start.bat --offline` 直接运行本包解释器。只在手动准备或首次运行时同步依赖。离线安装前不能省略首次准备。
