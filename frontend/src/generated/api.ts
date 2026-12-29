@@ -191,6 +191,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/game/lesson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept Lesson */
+        post: operations["accept_lesson_api_game_lesson_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/game/move": {
         parameters: {
             query?: never;
@@ -609,6 +626,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/quick-strength": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Quick Strength */
+        get: operations["quick_strength_api_review_quick_strength_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/review/snapshot": {
         parameters: {
             query?: never;
@@ -757,6 +791,26 @@ export interface paths {
         put?: never;
         /** Clear */
         post: operations["clear_api_storage_clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Location
+         * @description 受写请求来源和构建校验保护的只读握手，不遍历文件。
+         */
+        post: operations["location_api_storage_location_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -950,6 +1004,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/study/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Week */
+        get: operations["week_api_study_week_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1089,6 +1160,8 @@ export interface components {
         };
         /** Catalog */
         Catalog: {
+            /** Anchor Page */
+            anchor_page?: number | null;
             /** Error */
             error: boolean;
             /** Found */
@@ -1502,6 +1575,32 @@ export interface components {
             /** Record Version */
             record_version: string;
         };
+        /** FoxReference */
+        FoxReference: {
+            /** Record Version */
+            record_version: string;
+            /** Sides */
+            sides: components["schemas"]["FoxSide"][];
+        };
+        /** FoxSide */
+        FoxSide: {
+            /**
+             * Color
+             * @enum {integer}
+             */
+            color: 1 | 2;
+            /** High */
+            high?: string | null;
+            /** Low */
+            low?: string | null;
+            /** Moves */
+            moves: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ai" | "unsupported" | "short" | "ok";
+        };
         /** GameAction */
         GameAction: {
             /** Revision */
@@ -1539,6 +1638,7 @@ export interface components {
             komi: number;
             /** Last Move */
             last_move: number | null;
+            lesson?: components["schemas"]["Lesson"] | null;
             /**
              * Mode
              * @enum {string}
@@ -1566,6 +1666,11 @@ export interface components {
             status: "playing" | "scoring" | "ended";
             /** Takeover */
             takeover: boolean;
+            /**
+             * Teaching
+             * @default false
+             */
+            teaching?: boolean;
             time: components["schemas"]["Timing"];
             /**
              * To Play
@@ -1603,6 +1708,7 @@ export interface components {
             komi: number;
             /** Last Move */
             last_move: number | null;
+            lesson?: components["schemas"]["Lesson"] | null;
             /**
              * Mode
              * @enum {string}
@@ -1627,6 +1733,11 @@ export interface components {
             status: "playing" | "scoring" | "ended";
             /** Takeover */
             takeover: boolean;
+            /**
+             * Teaching
+             * @default false
+             */
+            teaching?: boolean;
             time: components["schemas"]["Timing"];
             /**
              * To Play
@@ -1760,6 +1871,21 @@ export interface components {
              */
             kind: "job";
         };
+        /** Lesson */
+        Lesson: {
+            /** Best */
+            best?: number | null;
+            /** Loss */
+            loss?: number | null;
+            /** Model */
+            model?: string | null;
+            /** Played */
+            played: number;
+            /** Visits */
+            visits?: number | null;
+            /** Win Loss */
+            win_loss?: number | null;
+        };
         /** LineMove */
         LineMove: {
             /** Captured */
@@ -1889,6 +2015,11 @@ export interface components {
              * @default 19
              */
             size?: number;
+            /**
+             * Teaching
+             * @default false
+             */
+            teaching?: boolean;
             /**
              * Time Preset
              * @default standard
@@ -2534,6 +2665,11 @@ export interface components {
             /** Point */
             point: number;
         };
+        /** StorageLocation */
+        StorageLocation: {
+            /** Records Dir */
+            records_dir: string;
+        };
         /**
          * StrengthEvent
          * @description 仅发布进度。档位结果需要读取核验过的完整快照。
@@ -2557,7 +2693,7 @@ export interface components {
              * Scale
              * @constant
              */
-            scale: "human-profile-v3";
+            scale: "human-profile-v4";
             /**
              * Scope
              * @enum {string}
@@ -2570,11 +2706,8 @@ export interface components {
              * @enum {string}
              */
             state: "queued" | "running" | "done" | "cancelled" | "error" | "invalidated";
-            /**
-             * Total
-             * @enum {integer}
-             */
-            total: 448 | 896;
+            /** Total */
+            total: number;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2614,6 +2747,11 @@ export interface components {
             color: 1 | 2;
             /** Eligible */
             eligible: number | null;
+            /**
+             * Extra
+             * @default 0
+             */
+            extra?: number;
             /** Ranks */
             ranks: ("20k" | "15k" | "10k" | "5k" | "1k" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d" | "8d" | "9d")[];
             reason?: components["schemas"]["ErrPayload"] | null;
@@ -2646,7 +2784,7 @@ export interface components {
              * Scale
              * @constant
              */
-            scale: "human-profile-v3";
+            scale: "human-profile-v4";
             /** Scope */
             scope: ("both" | "black" | "white") | null;
             /** Seq */
@@ -2658,11 +2796,8 @@ export interface components {
              * @enum {string}
              */
             state: "idle" | "blocked" | "queued" | "running" | "done" | "cancelled" | "error";
-            /**
-             * Total
-             * @enum {integer}
-             */
-            total: 0 | 448 | 896;
+            /** Total */
+            total: number;
         };
         /** StudyCatalog */
         StudyCatalog: {
@@ -2852,6 +2987,24 @@ export interface components {
             color: number;
             /** Revision */
             revision: string;
+        };
+        /** WeekEntry */
+        WeekEntry: {
+            /** At */
+            at: number;
+            /** Edition */
+            edition: string;
+            /** Grade */
+            grade: ("preferred" | "good" | "normal" | "slow" | "doubtful" | "bad") | null;
+            /** Loss */
+            loss: number | null;
+        };
+        /** WeeklyLog */
+        WeeklyLog: {
+            /** Entries */
+            entries: components["schemas"]["WeekEntry"][];
+            /** Now */
+            now: number;
         };
         WsEvent: components["schemas"]["StateEvent"] | components["schemas"]["ClocksEvent"] | components["schemas"]["StatusEvent"] | components["schemas"]["StrengthEvent"] | components["schemas"]["ProgressEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["ExitEvent"] | components["schemas"]["SavedEvent"] | components["schemas"]["FaultEvent"] | components["schemas"]["EngineEvent"] | components["schemas"]["DownloadEvent"] | components["schemas"]["Pong"];
     };
@@ -3798,6 +3951,93 @@ export interface operations {
                 };
                 content: {
                     "application/x-ndjson": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_lesson_api_game_lesson_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionedAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
                 };
             };
             /** @description Bad Request */
@@ -5342,10 +5582,17 @@ export interface operations {
     records_api_records_get: {
         parameters: {
             query?: {
+                analysis?: string;
+                anchor?: string;
                 limit?: number;
                 meta?: boolean;
                 offset?: number;
+                player?: string;
                 refresh?: boolean;
+                since?: string;
+                size?: number;
+                until?: string;
+                winner?: string;
             };
             header?: never;
             path?: never;
@@ -5973,6 +6220,92 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PracticeReply"];
                     "application/x-ndjson": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    quick_strength_api_review_quick_strength_get: {
+        parameters: {
+            query: {
+                file: string;
+                record_version: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoxReference"];
                 };
             };
             /** @description Bad Request */
@@ -6896,6 +7229,80 @@ export interface operations {
             };
         };
     };
+    location_api_storage_location_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLocation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     usage_api_storage_usage_post: {
         parameters: {
             query?: never;
@@ -7784,6 +8191,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    week_api_study_week_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklyLog"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description Service Unavailable */

@@ -1,4 +1,4 @@
-import { isScreen, showScreen, viewOwner } from "../app/ports";
+import { isScreen, showScreen, viewOwner, navigation } from "../app/ports";
 import { untilExit, viewSlot } from "../app/lifetime";
 import { versionHeaders } from "../build";
 /** 复盘页：棋谱回放 + 胜率曲线 + AI 逐手分析 + 形势回看 + AI 推荐/接管试下。 */
@@ -217,7 +217,7 @@ export const reviewActions = {
     if (retry) view.current.practice.fromReport(question, source.record.analysis, list);
     else goto(question.n);
   },
-  back: () => showScreen("menu"),
+  back: () => showScreen("menu", navigation.fromLibrary ? "records" : "engine"),
   takeover: () => {
     if (visible()) void doTakeover();
   },
@@ -294,6 +294,7 @@ window.addEventListener(
   (e) => {
     leaveImportView();
     const source = (e as CustomEvent<string | { file: string; first: true; target?: number; side?: number; version?: string; analysis?: string } | { file: string; recent: true; moves: number; version: string; analysis: string } | { file: string; moves: number; version?: string }>).detail;
+    if (navigation.fromLibrary !== (typeof source === "string" ? source : source.file)) navigation.fromLibrary="";
     if (typeof source === "string") void load(source);
     else if ("first" in source) {
       const pending = load(source.file, 0, undefined, r => !source.version ||

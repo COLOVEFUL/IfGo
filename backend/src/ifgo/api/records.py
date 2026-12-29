@@ -23,7 +23,9 @@ from ifgo.inputs import (
 from ifgo.library import library_index
 from ifgo.record_import import EXTENSIONS, import_text
 from ifgo.records import notes
+from ifgo.records.filters import matching
 from ifgo.records.source import _load_record, _record_key, human_side, published_analysis
+from ifgo.review.fox import reference
 from ifgo.runtime import current_state
 from ifgo.transport_errors import map_failures
 from ifgo.wire.notes import BranchRequest, EditNote, MarkRequest, Notebook
@@ -38,17 +40,62 @@ log = logging.getLogger(__name__)
     response_model_exclude_unset=True,
 )
 async def records(
-    offset: int = 0, limit: int = 30, meta: bool = False, refresh: bool = False
+    offset: int = 0,
+    limit: int = 30,
+    meta: bool = False,
+    refresh: bool = False,
+    *,
+    anchor: str = "",
+    player: str = "",
+    since: str = "",
+    until: str = "",
+    size: int = 0,
+    winner: str = "",
+    analysis: str = "",
 ) -> dict | list[dict]:
     library = library_index()
-    library.start(force=refresh, verify=refresh)
+    library.start(force=refresh or bool(anchor), verify=refresh)
+    if anchor and library.task:
+        # 从复盘返回时先核实文件变动，再按此次快照定位。取消读取不取消共享扫描。
+        await asyncio.shield(library.task)
     if not library.first.is_set():
         if meta:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(library.first.wait(), 0.07)
         else:
             await library.first.wait()
-    page = library.page(max(0, offset), min(100, max(1, limit)), current_state().reviews.active)
+    jobs = current_state().reviews.active
+    start, count = max(0, offset), min(100, max(1, limit))
+    # 与筛选快照在同一事件循环轮次捕获扫描进度，避免后续批次的完成状态覆盖本页。
+    page = library.page(start, count, jobs)
+    rows = library.rows
+    filtered = any((player, since, until, size, winner, analysis))
+    if filtered:
+        states = {(name, job.version): job.status for name, job in jobs.items()}
+        rows = await asyncio.to_thread(
+            matching,
+            library.rows.copy(),
+            states,
+            player=player,
+            since=since,
+            until=until,
+            size=size,
+            winner=winner,
+            analysis=analysis,
+        )
+    if anchor:
+        position = next((i for i, r in enumerate(rows) if r["file"] == anchor), None)
+        start = (
+            (position // count) * count
+            if position is not None
+            else (start if start < len(rows) else 0)
+        )
+    if anchor:
+        if not filtered:
+            page = library.page(start, count, jobs)
+        page["anchor_page"] = start // count
+    if filtered:
+        page.update(total=len(rows), items=rows[start : start + count])
     return page if meta else page["items"]
 
 
@@ -179,3 +226,9 @@ async def branch(req: BranchRequest) -> Notebook:
 @map_failures
 async def edit_note(req: EditNote) -> Notebook:
     return notes.protect(notes.edit_line, req)
+
+
+@router.get("/api/review/quick-strength")
+@map_failures
+async def quick_strength(file: str, record_version: str) -> wire.FoxReference:
+    return await asyncio.to_thread(reference,file,record_version)

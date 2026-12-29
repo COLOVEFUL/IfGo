@@ -119,6 +119,15 @@ async def resign(req: VersionedResign) -> dict:
 
 
 @router.post(
+    "/api/game/lesson",
+    response_model=wire.Ack,
+    dependencies=[Depends(revision_required)],
+)
+async def accept_lesson(req: VersionedAction) -> dict:
+    return await run_command(current_state().sessions.accept_lesson, req)
+
+
+@router.post(
     "/api/game/undo",
     response_model=wire.UndoReply,
     response_model_exclude_unset=True,

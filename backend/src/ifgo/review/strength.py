@@ -24,12 +24,13 @@ from ifgo.records.source import (
 )
 from ifgo.review.profile import estimate, log_probability, schedule, selections
 from ifgo.review.scale import (
-    BLOCK,
     COLORS,
-    QUERIES,
+    MINIMUM,
     RANKS,
     SAMPLES,
     SCALE,
+    SMALL_GROUPS,
+    STANDARD_GROUPS,
     SYMMETRIES,
     TAIL_PERCENT,
     TIE,
@@ -107,13 +108,14 @@ def initial(source: Source, engine) -> dict:
             status = "unavailable"
             reason = err_detail(error)
         elif pick.numbers:
-            total += SAMPLES * len(RANKS)
+            total += len(pick.numbers) * len(RANKS)
         else:
             reason = err_detail(f"strength.{status}", {"n": pick.eligible})
         sides.append(
             {
                 "color": pick.color,
                 "eligible": pick.eligible,
+                "extra": pick.extra,
                 "status": status,
                 "reason": reason,
                 "sampled": 0,
@@ -126,7 +128,7 @@ def initial(source: Source, engine) -> dict:
         inputs = [
             SCALE,
             RANKS,
-            (SAMPLES, BLOCK, SYMMETRIES, TIE, TAIL_PERCENT),
+            (MINIMUM, SAMPLES, SMALL_GROUPS, STANDARD_GROUPS, SYMMETRIES, TIE, TAIL_PERCENT),
             source.file,
             source.version,
             source.revision,
@@ -197,7 +199,12 @@ class Job:
                     ranks = results[side["color"]]
                     status = "estimated" if ranks else "indistinct"
                 sides.append(
-                    {**side, "status": status, "ranks": ranks, "sampled": SAMPLES if results else 0}
+                    {
+                        **side,
+                        "status": status,
+                        "ranks": ranks,
+                        "sampled": min(SAMPLES, side["eligible"]) if results else 0,
+                    }
                 )
             else:
                 sides.append(side)
@@ -391,7 +398,7 @@ class StrengthJobs:
                 seq=1,
                 sides=sides,
                 scope=scope_for(missing),
-                total=len(missing) * QUERIES,
+                total=sum(len(p.numbers) for p in source.picks if p.color in missing) * len(RANKS),
             ),
             stamp,
         )

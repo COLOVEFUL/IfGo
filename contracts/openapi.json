@@ -419,6 +419,18 @@
       "Catalog": {
         "additionalProperties": false,
         "properties": {
+          "anchor_page": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Page"
+          },
           "error": {
             "title": "Error",
             "type": "boolean"
@@ -1322,6 +1334,84 @@
         "title": "FileReply",
         "type": "object"
       },
+      "FoxReference": {
+        "additionalProperties": false,
+        "properties": {
+          "record_version": {
+            "title": "Record Version",
+            "type": "string"
+          },
+          "sides": {
+            "items": {
+              "$ref": "#/components/schemas/FoxSide"
+            },
+            "title": "Sides",
+            "type": "array"
+          }
+        },
+        "required": [
+          "record_version",
+          "sides"
+        ],
+        "title": "FoxReference",
+        "type": "object"
+      },
+      "FoxSide": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Color",
+            "type": "integer"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "moves": {
+            "title": "Moves",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ai",
+              "unsupported",
+              "short",
+              "ok"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "color",
+          "status",
+          "moves"
+        ],
+        "title": "FoxSide",
+        "type": "object"
+      },
       "GameAction": {
         "properties": {
           "revision": {
@@ -1427,6 +1517,16 @@
             ],
             "title": "Last Move"
           },
+          "lesson": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lesson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "enum": [
               "pvp",
@@ -1514,6 +1614,11 @@
           },
           "takeover": {
             "title": "Takeover",
+            "type": "boolean"
+          },
+          "teaching": {
+            "default": false,
+            "title": "Teaching",
             "type": "boolean"
           },
           "time": {
@@ -1644,6 +1749,16 @@
             ],
             "title": "Last Move"
           },
+          "lesson": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lesson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "enum": [
               "pvp",
@@ -1723,6 +1838,11 @@
           },
           "takeover": {
             "title": "Takeover",
+            "type": "boolean"
+          },
+          "teaching": {
+            "default": false,
+            "title": "Teaching",
             "type": "boolean"
           },
           "time": {
@@ -1989,6 +2109,75 @@
           "job"
         ],
         "title": "JobReply",
+        "type": "object"
+      },
+      "Lesson": {
+        "additionalProperties": false,
+        "properties": {
+          "best": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best"
+          },
+          "loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "played": {
+            "title": "Played",
+            "type": "integer"
+          },
+          "visits": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visits"
+          },
+          "win_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Loss"
+          }
+        },
+        "required": [
+          "played"
+        ],
+        "title": "Lesson",
         "type": "object"
       },
       "LineMove": {
@@ -2264,6 +2453,11 @@
             "default": 19,
             "title": "Size",
             "type": "integer"
+          },
+          "teaching": {
+            "default": false,
+            "title": "Teaching",
+            "type": "boolean"
           },
           "time_preset": {
             "default": "standard",
@@ -4245,6 +4439,20 @@
         "title": "Stone",
         "type": "object"
       },
+      "StorageLocation": {
+        "additionalProperties": false,
+        "properties": {
+          "records_dir": {
+            "title": "Records Dir",
+            "type": "string"
+          }
+        },
+        "required": [
+          "records_dir"
+        ],
+        "title": "StorageLocation",
+        "type": "object"
+      },
       "StrengthRequest": {
         "additionalProperties": false,
         "properties": {
@@ -4331,6 +4539,13 @@
               }
             ],
             "title": "Eligible"
+          },
+          "extra": {
+            "default": 0,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Extra",
+            "type": "integer"
           },
           "ranks": {
             "items": {
@@ -4462,7 +4677,7 @@
             "type": "string"
           },
           "scale": {
-            "const": "human-profile-v3",
+            "const": "human-profile-v4",
             "title": "Scale",
             "type": "string"
           },
@@ -4510,11 +4725,8 @@
             "type": "string"
           },
           "total": {
-            "enum": [
-              0,
-              448,
-              896
-            ],
+            "maximum": 896.0,
+            "minimum": 0.0,
             "title": "Total",
             "type": "integer"
           }
@@ -5107,6 +5319,84 @@
           "color"
         ],
         "title": "VersionedResign",
+        "type": "object"
+      },
+      "WeekEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "maximum": 253402300799.0,
+            "minimum": 0.0,
+            "title": "At",
+            "type": "integer"
+          },
+          "edition": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Edition",
+            "type": "string"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "enum": [
+                  "preferred",
+                  "good",
+                  "normal",
+                  "slow",
+                  "doubtful",
+                  "bad"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loss"
+          }
+        },
+        "required": [
+          "edition",
+          "at",
+          "grade",
+          "loss"
+        ],
+        "title": "WeekEntry",
+        "type": "object"
+      },
+      "WeeklyLog": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/WeekEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "now": {
+            "maximum": 253402300799.0,
+            "minimum": 0.0,
+            "title": "Now",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "now",
+          "entries"
+        ],
+        "title": "WeeklyLog",
         "type": "object"
       }
     }
@@ -6264,6 +6554,104 @@
           }
         },
         "summary": "Hint Stream"
+      }
+    },
+    "/api/game/lesson": {
+      "post": {
+        "operationId": "accept_lesson_api_game_lesson_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionedAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Accept Lesson"
       }
     },
     "/api/game/move": {
@@ -7993,6 +8381,76 @@
               "title": "Refresh",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "anchor",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Anchor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "player",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Player",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Until",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "winner",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Winner",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "analysis",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Analysis",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -8861,6 +9319,114 @@
           }
         },
         "summary": "Practice"
+      }
+    },
+    "/api/review/quick-strength": {
+      "get": {
+        "operationId": "quick_strength_api_review_quick_strength_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "title": "File",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_version",
+            "required": true,
+            "schema": {
+              "title": "Record Version",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoxReference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Quick Strength"
       }
     },
     "/api/review/snapshot": {
@@ -9868,6 +10434,85 @@
         "summary": "Clear"
       }
     },
+    "/api/storage/location": {
+      "post": {
+        "description": "受写请求来源和构建校验保护的只读握手，不遍历文件。",
+        "operationId": "location_api_storage_location_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageLocation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Location"
+      }
+    },
     "/api/storage/usage": {
       "post": {
         "operationId": "usage_api_storage_usage_post",
@@ -10868,6 +11513,84 @@
           }
         },
         "summary": "Retry"
+      }
+    },
+    "/api/study/week": {
+      "get": {
+        "operationId": "week_api_study_week_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyLog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Week"
       }
     }
   }

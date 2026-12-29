@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, Mock
 
 from ifgo import contracts as wire
 from ifgo import library, main, runtime, settings
-from ifgo.katago import EngineManager
+from ifgo.katago import Analysis, EngineError, EngineManager
 from ifgo.recovery import RecoveryStore
 from ifgo.review.jobs import ReviewJob
 
@@ -417,3 +417,81 @@ def test_early_http_cursor_preserves_other_views(tmp_path, monkeypatch):
 
     for read_first in [True, False]:
         asyncio.run(run(tmp_path / str(read_first), read_first))
+
+
+def test_teaching_pauses_retries_and_continues_once(tmp_path):
+    async def scenario():
+        mgr = engine()
+        mgr.pick_move = AsyncMock(return_value=(4, None))
+        before = Analysis(
+            1,
+            0.53,
+            3,
+            [],
+            [{"point": 2, "order": 0, "score_lead_black": 9.2, "winrate_black": 0.6}],
+        )
+        after = Analysis(2, 0.52, 4.2, [])
+        worker = SimpleNamespace(
+            is_gpu=False,
+            model=Path("model.bin.gz"),
+            analyze=AsyncMock(
+                side_effect=[
+                    before,
+                    after,
+                    before,
+                    after,
+                    before,
+                    after,
+                    EngineError(code="engine.exited"),
+                ]
+            ),
+        )
+        mgr.engine = mgr.ensure_started.return_value = worker
+        app = main.create_app(records=tmp_path, engine=mgr)
+        async with running(app):
+            owner = app.state.ifgo.sessions
+            config = {
+                "size": 9,
+                "time_preset": "free",
+                "mode": "ai",
+                "ai_style": "rank",
+                "teaching": True,
+            }
+            await call(app, "game/new", config | {"time_preset": "blitz"}, 422)
+            await call(app, "game/new", config | {"mode": "pvp"}, 422)
+            await call(app, "game/new", config)
+
+            async def act(path, **kw):
+                return await call(app, "game/" + path, dict(revision=owner.revision, **kw))
+
+            await act("move", point=0)
+            await owner.ai_task
+            assert (await call(app))["game"]["lesson"]["loss"] == 5
+            assert mgr.pick_move.await_count == 0
+            await act("suspend")
+            await act("restore")
+            await owner.ai_task
+            assert owner.game.lesson["best"] == 2
+            old_version = owner.revision
+            mgr.status = lambda: {"available": False}
+            await app.state.ifgo.engine_changed()
+            assert owner.game.lesson == {"played": 0}
+            await call(app, "game/lesson", {"revision": old_version}, 409)
+            mgr.status = engine().status
+            await app.state.ifgo.engine_changed()
+            await owner.ai_task
+            assert owner.game.lesson["best"] == 2
+            await act("undo")
+            assert not owner.game.moves
+            assert owner.game.lesson is None
+            await act("move", point=0)
+            await owner.ai_task
+            assert owner.game.lesson == {"played": 0}
+            previous = owner.revision
+            await act("lesson")
+            await owner.ai_task
+            await call(app, "game/lesson", {"revision": previous}, 409)
+            assert len(owner.game.moves) == 2
+            assert mgr.pick_move.await_count == 1
+
+    asyncio.run(scenario())

@@ -37,6 +37,7 @@ FILES = (
     "LICENSE",
     "README.md",
     "README.zh-CN.md",
+    "docs/engineering/fox-reference.md",
     "backend/pyproject.toml",
     "backend/uv.lock",
     "frontend/src/brand/ifgo.svg",
@@ -115,14 +116,19 @@ def build(destination, *, standalone=False):
         runtime = None
         if standalone:
             from standalone import add_runtime
+            from desktop import add_window
 
             runtime = add_runtime(work, stage)
+            copy("tools/updater.py",stage)
             shutil.copyfile(ROOT / "tools/standalone-start.bat", stage / "start.bat")
+            desktop = add_window(work,stage)
         manifest = {
             "identity": identity,
             "commit": head,
             "dirty": dirty,
             "format": 1,
+            "version": json.loads((front/"package.json").read_text("utf8"))["version"],
+            **({"desktop":desktop} if standalone else {}),
             "tools": tools,
             **({"runtime":runtime} if standalone else {}),
             "frontend_inputs": inputs,

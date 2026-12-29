@@ -84,6 +84,15 @@ class AppState:
     async def engine_changed(self):
         """自动重试、切换和安装共享同一条失效通知，不中止引发重试的实战应答。"""
         self.invalidate_position()
+        game = self.game
+        if game and game.lesson:
+            played = game.lesson["played"]
+            self.sessions.changed(game)
+            if self.engine.status()["available"]:
+                self.sessions.schedule_ai()
+            else:
+                game.lesson = {"played": played}
+            self.emit_state()
         await self.strength.invalidate()
         self.quick_cache.clear()
         self.hints.cache.clear()

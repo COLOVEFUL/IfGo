@@ -130,6 +130,8 @@ class SessionCoordinator:
     def changed(self, g: GameSession) -> None:
         """在首次让出事件循环前更新版本，避免两个标签页都通过同一次确认。"""
         if self.game is g:
+            g.lesson = None
+            g.lesson_accepted = False
             self.revision = uuid.uuid4().hex
             if g.cfg.takeover:
                 self.save_trial(g)
@@ -170,7 +172,7 @@ class SessionCoordinator:
 
     def schedule_ai(self) -> None:
         self.stop_ai()
-        if not self.needs_move():
+        if not self.game or not self.needs_move() or self.game.lesson:
             return
         self.ai_task = self.state.spawn(self.ai_move())
 
@@ -229,7 +231,19 @@ class SessionCoordinator:
             black_name="KataGo" if ai_color == BLACK else req.black_name,
             white_name="KataGo" if ai_color == WHITE else req.white_name,
         )
-        return await self.switch(req, GameSession(cfg))
+        game = GameSession(cfg)
+        game.teaching = req.teaching
+        return await self.switch(req, game)
+
+    async def accept_lesson(self, req: GameAction) -> dict:
+        g = self._game(req, require_revision=True)
+        if not g.lesson or not self.needs_move():
+            raise SessionError(409, err_detail("game.stale"))
+        self.changed(g)
+        g.lesson_accepted = True
+        self.schedule_ai()
+        self.state.emit_state()
+        return {"ok": True}
 
     def _game(
         self, req: GameAction | None = None, *, require_revision: bool = False

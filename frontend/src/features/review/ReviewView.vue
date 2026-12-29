@@ -14,6 +14,7 @@ import Emphasis from "../../ui/Emphasis.vue";
 import type { HintLabels } from "../../hint-panel";
 import { useReviewNavigation } from "./useReviewNavigation";
 import { computed } from "vue";
+import ShareButton from "../practice/ShareButton.vue";
 import Icon from "../../ui/Icon.vue";
 import { t } from "../../i18n";
 import { useViewActions } from "../../ui/useViewActions";
@@ -177,6 +178,7 @@ const move = computed(() => props.model.move);
     <UiButton id="rv-takeover" @click="actions.takeover" :disabled="!model.canTakeover">
       {{ t("rv.takeover") }}
     </UiButton>
+    <ShareButton v-if="model.strength && !model.disabled" id="rv-share" :record="model.strength.record" :n="position.index" />
     <UiButton id="rv-notes" :disabled="model.disabled" @click="isScreen('review') && model.strength &&
       showDialog(NotebookDialog, { record: model.strength.record, navigate:model.navigate, analysis: () => model.position.analysis })">{{ t("notes.short") }}</UiButton>
     <UiButton id="rv-back" @click="actions.back">{{ t("rv.menu") }}</UiButton>

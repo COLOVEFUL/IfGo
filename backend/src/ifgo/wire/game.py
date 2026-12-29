@@ -100,7 +100,18 @@ class Result(Wire):
     sgf_result: str
 
 
+class Lesson(Wire):
+    played: int
+    best: int | None = None
+    loss: float | None = None
+    win_loss: float | None = None
+    model: str | None = None
+    visits: int | None = None
+
+
 class GameState(Wire):
+    teaching: bool = False
+    lesson: Lesson | None = None
     position_id: str = Field(min_length=1)
     id: str = Field(min_length=1)
     mode: Literal["pvp", "ai"]

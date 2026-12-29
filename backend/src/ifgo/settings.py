@@ -30,7 +30,7 @@ def prepare_engine_dirs() -> None:
 
 
 HOST = "127.0.0.1"
-PORT = 8900
+PORT = 8920
 
 BOARD_SIZES = (9, 13, 19)  # 新对局可选路数；导入棋谱和试下仍沿用原谱尺寸
 

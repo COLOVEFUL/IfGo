@@ -2,7 +2,9 @@ import { createLibrary, type CatalogView } from "../features/desk/library";
 export type { CatalogView } from "../features/desk/library";
 import { isScreen, nextView, viewOwner, refreshNav, setEngineStatus, showScreen } from "../app/ports";
 import { untilExit } from "../app/lifetime";
-import { shallowReactive } from "vue";
+import { nextTick, shallowReactive } from "vue";
+import { navigation } from "../app/ports";
+import { applyFilters, search } from "../features/desk/search";
 import { leaveImportView } from "../record-import";
 import type { SessionInfo, WsEvent } from "../types";
 /** 主菜单：新对局 / 继续对局 / 棋谱库 / 引擎管理。 */
@@ -92,6 +94,13 @@ export const desk = shallowReactive<DeskModel>({
 });
 export const actions = {
   pageSize: 30,
+  search(reset: boolean) {
+    const before=search.query;
+    applyFilters(reset);
+    if (before!==search.query) desk.catalog=undefined;
+    navigation.fromLibrary = "";
+    void showRecords(0);
+  },
   page: showRecords,
   resume: () => {
     if (currentGame()?.status !== "ended" && currentGame()) showScreen("play");
@@ -315,6 +324,7 @@ async function showNewGame(mode: "ai" | "pvp"): Promise<void> {
           ai_style: draft.style,
           human_color: draft.color === 2 ? 2 : 1,
           time_preset: draft.time,
+          teaching: mode==="ai" && draft.time === "free" && !!draft.teaching,
           komi: draft.komi,
           black_name: draft.black || t("play.default_black"),
           white_name: draft.white || t("play.default_white"),
@@ -322,6 +332,7 @@ async function showNewGame(mode: "ai" | "pvp"): Promise<void> {
         acceptGame(game, decision);
         if (!current()) return;
         const preset = { ...draft, black: game.names.black, white: game.names.white };
+        delete preset.teaching;
         previousSettings.set(mode, preset);
         try {
           localStorage.setItem("ifgo.start." + mode, JSON.stringify(preset));
@@ -341,6 +352,8 @@ async function showNewGame(mode: "ai" | "pvp"): Promise<void> {
 // ── 棋谱库 ──
 let libraryPage = 0;
 const { listLibrary, stopList } = createLibrary({
+  query: () => search.query + (navigation.fromLibrary ? "&anchor="+encodeURIComponent(navigation.fromLibrary) : ""),
+  locate: page=>{ libraryPage=page; },
   page: () => libraryPage, pageSize: actions.pageSize, api, errText, desk, showRecords,
   owner(request, recent) {
     const target = document.getElementById(recent ? "home-recent" : "menu-panel")!;
@@ -349,6 +362,7 @@ const { listLibrary, stopList } = createLibrary({
 });
 
 function openRow(r: RecordItem): void {
+  navigation.fromLibrary = desk.library && (search.query || libraryPage) ? r.file : "";
   window.dispatchEvent(
     new CustomEvent("open-review", {
       detail: { file: r.file, moves: r.cursor ?? 0, version: r.record_version },
@@ -372,6 +386,14 @@ async function showRecords(page = libraryPage, refresh = false): Promise<void> {
   }
   desk.error = "";
   await listLibrary(request, false, refresh);
+  if (request === menuRequest && navigation.fromLibrary && isScreen("menu")) {
+    await nextTick();
+    if (request !== menuRequest || !desk.library) return;
+    const target = [...document.querySelectorAll<HTMLButtonElement>("#screen-menu [data-f]")].find(b => b.dataset.f === navigation.fromLibrary);
+    navigation.fromLibrary = "";
+    (target ?? document.getElementById("lib-filter"))?.focus();
+    return;
+  }
   if (!keep && request === menuRequest)
     document.querySelector<HTMLElement>("#screen-menu .menu-main")!.scrollTop = 0;
 }

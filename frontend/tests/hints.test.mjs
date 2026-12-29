@@ -706,13 +706,15 @@ test("双方报告按各自可评实战为分母，点 0、停着与缺失一选
 test("双方估算只接受新版同谱同轮、按色有序且样本完整的参考区间", async () => {
   const { matchesReport } = await vite.ssrLoadModule("/src/features/review/useStrength.ts");
   const record = {file:"a",record_version:"v",analysis_revision:"c"};
-  const snap={...record,scale:"human-profile-v3",scope:"both",job_id:"j",basis:"b",completed:896,total:896,state:"done",
+  const snap={...record,scale:"human-profile-v4",scope:"both",job_id:"j",basis:"b",completed:896,total:896,state:"done",
     sides:[1,2].map(color=>({color,eligible:33,sampled:32,status:"estimated",ranks:["1k","1d"]}))};
   assert.ok(matchesReport(snap,record));
   const withBlack = patch => ({...snap,sides:[{...snap.sides[0],...patch},snap.sides[1]]});
   assert.ok(matchesReport(withBlack({ranks:["5k","1d"]}),record));
   assert.ok(matchesReport(withBlack({ranks:[],status:"indistinct"}),record));
-  assert.ok(matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:31}),
+  assert.ok(!matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:16}),
+    scope:"white",total:448,completed:448},record));
+  assert.ok(matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:11}),
     scope:"white",total:448,completed:448},record));
   for(const patch of [{job_id:null},{basis:null},{completed:639},{state:"running"},
     {scale:"human-profile-v1"},{scale:"human-profile-v2"},{total:448,completed:448},
@@ -767,7 +769,7 @@ test("棋力按原始手号划分，停着和缺失一选仍占手号，尾段�
 test("棋力进度只按已核实的任务及连续序号合并，未完成的一方不能提前带档",async()=>{
   const {mergeProgress,matchesReport}=await vite.ssrLoadModule("/src/features/review/useStrength.ts");
   const r={file:"a",record_version:"v",analysis_revision:"a"};
-  const e={...r,type:"strength_progress",scale:"human-profile-v3",basis:"test",job_id:"j",
+  const e={...r,type:"strength_progress",scale:"human-profile-v4",basis:"test",job_id:"j",
     scope:"white",seq:3,completed:70,total:448,state:"running",eta:50};
   const snap={...e,seq:2,completed:40,sides:[
     {color:1,eligible:34,sampled:32,status:"estimated",ranks:["2d","4d"]},
@@ -868,4 +870,74 @@ test("先练在切换实例或任务空闲后不使用尚待重核的旧完整�
   const state = firstState({ detail, analysis, activeJob:null, reviewRunning:false },
     {file:"f", side:1, loading:false}, () => assert.fail("不能提前出题"));
   assert.equal(state.failed, true);
+});
+
+test("难度反馈按棋风、路数隔离，跳过缺档，边界不越级",async()=>{
+  const {vote,suggestion}=await vite.ssrLoadModule("/src/features/desk/advice.ts");
+  const s={mode:"ai",status:"ended",size:9,difficulty:"10k",ai_style:"rank",takeover:false};
+  const options=["15k","10k","5k","max"];
+  vote(s,"m","hard");
+  assert.equal(suggestion(9,"rank",options,"m").id,"15k");
+  assert.equal(suggestion(13,"rank",options,"m"),undefined);
+  assert.equal(suggestion(9,"human",options,"m"),undefined);
+  vote(s,"m","easy");
+  assert.deepEqual(suggestion(9,"rank",["10k","max"],"n"),{id:"max",verdict:"easy",changed:true});
+  vote({...s,difficulty:"max"},"m","easy");
+  assert.equal(suggestion(9,"rank",options,"m").id,"max");
+  vote({...s,difficulty:"max",ai_style:"human"},"m","right");
+  assert.equal(suggestion(9,"human",["max"],"m").id,"max");
+  vote({...s,takeover:true},"m","hard");
+  assert.equal(suggestion(9,"rank",options,"m").id,"max");
+});
+
+test("七日回顾跨本地午夜、版本、先揭晓和归档边界",async()=>{
+  const {recap}=await vite.ssrLoadModule("/src/features/study/week.ts");
+  const now=+new Date(2026,3,19,10)/1000;
+  const cards=[{active:true,edition:"a"},{active:false,edition:"b"},{active:true,edition:"c",archived:true}];
+  const row=(d,loss=2,edition="a")=>({at:now-d*86400,grade:loss===null?null:loss?"bad":"good",loss,edition});
+  const log=[row(7),row(6),row(5,null),row(5,0),row(3,2,"b"),row(4,2,"c")];
+  assert.equal(recap(cards,log,now).length,1);
+  assert.equal(recap(cards,log,now)[0].state,"week.recent");
+  assert.equal(recap(cards,[...log,row(1)],now)[0].state,"week.repeat");
+  const revised=recap(cards,[...log,row(1),row(0,0)],now)[0];
+  assert.equal(revised.samples.length,3);
+  assert.equal(revised.state,"week.improved");
+});
+
+test("七日窗口包含第七天，在午夜滚动排除",async()=>{
+  const {recap}=await vite.ssrLoadModule("/src/features/study/week.ts");
+  const cards=[{active:true,edition:"a"}];
+  const log=[23,28].map(d=>({at:+new Date(2026,11,d,11)/1000,loss:3,grade:"bad",edition:"a"}));
+  const at=+new Date(2026,11,30)/1000;
+  assert.equal(recap(cards,log,at-1)[0].state,"week.repeat");
+  assert.equal(recap(cards,log,at+1)[0].samples.length,1);
+});
+
+test("分方进度在一方取满 16 手后继续计另一方",async()=>{
+  const {matchesReport,mergeProgress}=await vite.ssrLoadModule("/src/features/review/useStrength.ts");
+  const r={file:"a",record_version:"v",analysis_revision:"x"};
+  const e={...r,type:"strength_progress",scale:"human-profile-v4",basis:"b",job_id:"j",
+    scope:"both",seq:2,completed:38*14,total:40*14,state:"running",eta:null};
+  const prior={...e,seq:1,completed:0,sides:[16,24].map((eligible,i)=>({
+    color:i+1,eligible,sampled:0,extra:i?0:2,status:"pending",ranks:[]}))};
+  assert.equal(matchesReport(prior,r),true);
+  assert.equal(matchesReport({...prior,scale:"human-profile-v3"},r),false);
+  assert.deepEqual(mergeProgress(prior,e,r).sides.map(s=>s.sampled),[16,22]);
+});
+
+test("本地成功储存反馈后另一页面的更新优先",async()=>{
+  const {vote,suggestion}=await vite.ssrLoadModule("/src/features/desk/advice.ts");
+  const prior=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
+  const row={mode:"ai",status:"ended",size:19,difficulty:"10k",ai_style:"rank",takeover:false};
+  let state;
+  try {
+    Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
+      getItem:()=>state,setItem:(_,v)=>state=v}});
+    assert.equal(vote(row,"m","easy"),true);
+    state=JSON.stringify({...JSON.parse(state),verdict:"hard"});
+    assert.equal(suggestion(19,"rank",["15k","10k","5k"],"m").id,"15k");
+  } finally {
+    if (prior) Object.defineProperty(globalThis,"localStorage",prior);
+    else delete globalThis.localStorage;
+  }
 });

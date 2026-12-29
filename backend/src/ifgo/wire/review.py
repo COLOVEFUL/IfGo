@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from ifgo.review.scale import COLORS, QUERIES, RANKS, SAMPLES, Rank, Scope, StrengthScale
+from ifgo.review.scale import COLORS, MINIMUM, QUERIES, RANKS, SAMPLES, Rank, Scope, StrengthScale
 from ifgo.wire.common import Count, ErrPayload, Ownership, Rate, Side, Wire
 from ifgo.wire.game import LineMove
 
@@ -29,6 +29,7 @@ class RecordItem(RecordHeader):
 
 
 class Catalog(Wire):
+    anchor_page: Count | None = None
     items: list[RecordItem]
     total: Count
     invalid: Count
@@ -303,6 +304,7 @@ class StrengthSide(Wire):
     color: Side
     eligible: Count | None
     sampled: Count = Field(le=SAMPLES)
+    extra: Count = Field(default=0, le=4)
     status: Literal[
         "ready",
         "pending",
@@ -323,9 +325,17 @@ class StrengthSide(Wire):
             if lo >= hi or (lo == 0 and hi == len(RANKS) - 1):
                 msg = "棋力参考区间无效"
                 raise ValueError(msg)
+        if self.status == "too_short" and (self.eligible or 0) >= MINIMUM:
+            msg = "达到门槛的棋手不能标为样本不足"
+            raise ValueError(msg)
+        if (self.extra and self.eligible != MINIMUM) or self.sampled > min(
+            self.eligible or 0, SAMPLES
+        ):
+            msg = "棋力取样数量无效"
+            raise ValueError(msg)
         if bool(self.ranks) != (self.status == "estimated") or (
             self.status in {"estimated", "indistinct"}
-            and (self.sampled != SAMPLES or (self.eligible or 0) < SAMPLES)
+            and (self.sampled != min(SAMPLES, self.eligible or 0) or self.sampled < MINIMUM)
         ):
             msg = "棋力参考与样本不符"
             raise ValueError(msg)
@@ -342,7 +352,7 @@ class StrengthSnapshot(Wire):
     state: Literal["idle", "blocked", "queued", "running", "done", "cancelled", "error"]
     scale: StrengthScale
     completed: Count
-    total: Literal[0, 448, 896]
+    total: Count = Field(le=2 * QUERIES)
     scope: Scope | None
     sides: list[StrengthSide] = Field(min_length=2, max_length=2)
     error: ErrPayload | None
@@ -354,7 +364,9 @@ class StrengthSnapshot(Wire):
         if (
             [s.color for s in self.sides] != [1, 2]
             or self.completed > self.total
-            or self.total != len(colors) * QUERIES
+            or self.total
+            != sum(min(SAMPLES, s.eligible or 0) for s in self.sides if s.color in colors)
+            * len(RANKS)
             or (self.state == "blocked") != (not colors)
             or bool(colors) != bool(self.basis)
             or bool(self.job_id) != (self.state not in {"idle", "blocked"})
@@ -375,7 +387,7 @@ class StrengthSnapshot(Wire):
                 or (
                     self.state in {"idle", "blocked"} and side.status in {"estimated", "indistinct"}
                 )
-                or (side.status in {"ready", "pending"} and (side.eligible or 0) < SAMPLES)
+                or (side.status in {"ready", "pending"} and (side.eligible or 0) < MINIMUM)
                 or (side.status not in {"estimated", "indistinct", "pending"} and side.sampled)
             ):
                 msg = "棋力估算范围与棋色不符"
@@ -397,5 +409,18 @@ class StrengthEvent(Wire):
     state: Literal["queued", "running", "done", "cancelled", "error", "invalidated"]
     seq: Count
     completed: Count
-    total: Literal[448, 896]
+    total: Count = Field(ge=MINIMUM * len(RANKS), le=2 * QUERIES)
     eta: Count | None
+
+
+class FoxSide(Wire):
+    color: Literal[1, 2]
+    status: Literal["ai", "unsupported", "short", "ok"]
+    low: str | None = None
+    high: str | None = None
+    moves: int
+
+
+class FoxReference(Wire):
+    record_version: str
+    sides: list[FoxSide]

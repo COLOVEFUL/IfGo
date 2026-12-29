@@ -15,6 +15,7 @@ from ifgo.study.models import (
     Retry,
     StudyCatalog,
     StudyExport,
+    WeeklyLog,
 )
 from ifgo.transport_errors import map_failures
 
@@ -84,3 +85,9 @@ async def export_study() -> StudyExport:
 async def import_study(req: StudyExport) -> StudyCatalog:
     await service.library().run(store.restore_export, req)
     return await cards()
+
+
+@router.get("/week")
+@map_failures
+async def week() -> WeeklyLog:
+    return await service.library().run(store.week, store.now())

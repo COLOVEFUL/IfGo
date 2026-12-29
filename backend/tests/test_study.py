@@ -123,6 +123,9 @@ def test_collect_replay_export_and_version(tmp_path):
             await call(
                 app, "study/attempts", attempt | {"revision": 0, "request_id": "8" * 32}, 409
             )
+            entries = (await call(app, "study/week"))["entries"]
+            assert [e["grade"] for e in entries] == ["preferred", None]
+            assert set(entries[0]) == {"edition", "at", "grade", "loss"}
             await check_versions(app, mgr, attempt, key)
             archive = await call(app, "study/export")
             assert "private" not in archive["body"]

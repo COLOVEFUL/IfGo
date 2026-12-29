@@ -12,6 +12,7 @@ export const times: { id: string; label: string; noteKey: MsgKey }[] = [
 ];
 
 export interface Preset {
+  teaching?: boolean;
   size: number;
   diff: string;
   time: string;
@@ -77,6 +78,7 @@ export function useNewGame(options: NewGameOptions) {
     if (!previous || !sizes.includes(previous.size)) return;
     const { size, time, komi, black, white, color, style, diff } = previous;
     Object.assign(sel, { size, time, komi });
+    if (time !== "free") delete sel.teaching;
     if (mode === "pvp") Object.assign(sel, { black, white });
     else {
       chooseStyle(style);

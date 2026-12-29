@@ -111,14 +111,14 @@ on your own machine, no account, no network required after setup.
   columns and retry suggestions. Passes keep their move numbers. Counts exclude passes and
   placements without complete first-choice estimates. Changing sections leaves the full-game profile unchanged.
   With the optional Human style model, choose **Estimate both sides**, **Only Black** or **Only White**.
-  Review compares 20K, 15K, 10K, 5K, 1K and each dan from 1D through 9D. It issues 448 queries per
-  eligible side or 896 for both. You can add the other side later without redoing the first one.
+  Review compares 20K, 15K, 10K, 5K, 1K and each dan from 1D through 9D. It issues 224–448 queries per
+  eligible side. You can add the other side later without redoing the first one.
   Estimates require an empty 19×19 board, Black first, no handicap, 6.5 or 7.5 komi and at least
-  32 eligible moves per side between moves 11 and 170. Each side qualifies independently.
+  16 eligible moves per side between moves 11 and 170. Prefer 5–95% pre-move Black win rates. Only when 12–15 qualify, top up to 16 with moves at 2–98% and an absolute lead of at most 10 points. Use all 16–31, or sample 32 evenly.
   The main network and search budget can change the sample and estimate.
   You can keep AI hints on during estimation. Known AI opponents receive no estimate.
-  IfGo averages all 8 board symmetries and combines the 32 sampled moves with 256
-  combinations of four consecutive groups. The completed report shows Black’s and White’s
+  IfGo averages all 8 board symmetries and checks three groups for 16–23 moves or four for 24–32.
+  Each group of a limited sample must distinguish profiles. The completed report shows Black’s and White’s
   profiles or ranges side by side.
   Variation across groups can widen the range. **Inconclusive** means the calculation
   finished but the moves did not distinguish profiles well enough. Results describe
@@ -141,6 +141,12 @@ on your own machine, no account, no network required after setup.
 - **My recent games** in the Library compares selected analyzed records. Confirm your color and game type. Each matching group includes up to ten games, with median loss and quartiles from five games and an earlier/later comparison at ten. Check exclusions and return to review or practice. Reloading clears the selection.
 - **Bookmarks and notes** — bookmark a move in the move list and revisit it under Notes in review. During trial play, use Save variation to add a note. Replay, edit or delete it from the original record. These lines survive trial rotation and are backed up with records.
 - **Play from my move** starts a separate untimed exercise after you submit a choice. The AI replies first. Take up to three more turns or finish early, then switch between your attempt and the top line at the same step. No result or trial slot is saved.
+- **Filter records** searches the whole library by either player, inclusive dates, size, result and analysis status. Results are ordered by date and filename. Return from review to keep your filters.
+- **Opponent feedback** after an AI game suggests a nearby available level for the same size and style. Suggestions stay in this browser and require confirmation.
+- **Study → Last seven days** compares the first graded, unaided attempt per local date on the active edition. Revealing first excludes that date. Inspect losses and retry without seeing answers.
+- **Teaching games** opt into untimed AI play. A loss of 5 points or 15 win-rate percentage points from the top move pauses before the reply. Retry or keep your move. Resuming rechecks the position.
+- **Move explanations and sharing** become available after answering. Inspect estimates, contact and captures by step. Review or practice can export a local PNG. Questions and lines are optional. The position may remain identifiable.
+- **Strength report → Quick estimate** gives a historical Fox reference from the first 120 moves of an even 19×19 game. It runs locally without engine analysis. Kyu estimates are particularly uncertain. See [validation](docs/engineering/fox-reference.md).
 - **Try again** in place on an independent board before the move. Play, pass or reveal the comparison.
   The markers show the played move, your choice and the top pick. Choose **Compare lines**
   to step through the two AI continuations together. Both lines advance only as far as the
@@ -500,11 +506,11 @@ Update the frontend and backend together. Hint reports include
 after a pass, or `null` when unavailable. Each review position's `best` includes
 the pick's coordinates, win rate and lead. A pass has a `null` point.
 
-REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|dead-stones|confirm-score` ·
-`GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` · `POST /api/review/spar` ·
+REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|lesson|dead-stones|confirm-score` ·
+`GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` · `POST /api/review/spar` · `GET /api/review/quick-strength` · `GET|POST /api/review/strength` ·
 `GET /api/review/hint` · `GET /api/game/hint/stream` · `GET /api/review/hint/stream?file&moves&record_version` (NDJSON) · `POST /api/hint/variation` (NDJSON) · `POST /api/review/takeover` ·
 `GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit` ·
-`POST /api/storage/usage|clear` · `GET /api/study/cards|question|history|export` · `POST /api/study/exercises|attempts|retry|manage|import`
+`POST /api/storage/location|usage|clear` · `GET /api/study/cards|week|question|history|export` · `POST /api/study/exercises|attempts|retry|manage|import`
 
 WS `/ws` events: `state`, `clocks`, `engine`, `download`, `saved`,
 `review_progress|done|error`, `error`, `exiting`.
@@ -583,7 +589,11 @@ Exports contain the required game prefixes and attempt history. Import only into
 
 ### Prerequisites
 
-**Standalone Windows x64** — Extract the entire `-windows-x64-offline.zip` into a new folder and double-click `start.bat`. The CPU edition starts offline without an external Python, uv or Node installation. Keep the folder intact. Extract a fresh copy if damaged. Optional GPU components and the human-style model require separate downloads.
+**Standalone Windows x64** — Extract the entire `-windows-x64-offline.zip` into a new folder. Double-click `IfGo.exe` for a desktop window or `start.bat` for a browser tab. The CPU edition starts offline without an external Python, uv or Node installation. Keep the folder intact. Extract a fresh copy if damaged. Optional GPU components and the human-style model require separate downloads.
+
+The desktop window uses .NET Framework 4.8 and WebView2 Runtime on Windows, with a browser fallback if WebView2 is missing. It listens on 8920 by default. Use `IfGo.exe --port 8921` to choose another free port. Only one service may own each data folder. Closing the window asks to save and exit a service it started, leaving reused services running.
+
+**Updates** · Choose **Check for updates** to download and verify an official stable GitHub release into a new sibling folder. **Auto-install updates** is off by default and checks at startup when enabled. Start the new version when ready. If reusing a service, save and exit the original session first. Keep the previous folder and a backup before upgrading. Back up newer data before rolling back, as older versions may not understand it.
 
 For the source and standard lightweight editions use the following prerequisites.
 
@@ -599,7 +609,7 @@ double-click  start.bat
 ```
 
 The lightweight and source launcher prepares Python 3.12 and locked dependencies online on first use. It builds missing frontend assets in a source checkout and
-opens your browser when the [IfGo home page](http://127.0.0.1:8900/) is ready.
+opens your browser when the [IfGo home page](http://127.0.0.1:8920/) is ready.
 Keep the terminal open while playing. Select **Exit IfGo** in the top right and
 confirm, or press `Ctrl+C` in the terminal to stop the server.
 Double-click again to reopen the running game without restarting it.
@@ -638,9 +648,9 @@ cd ../backend
 uv sync                  # add --group dev for pytest/ruff/ty
 
 # 3. Run the server (it also serves frontend/dist at /)
-uv run python -m ifgo --port 8900
+uv run python -m ifgo --port 8920
 
-# 4. Open http://127.0.0.1:8900
+# 4. Open http://127.0.0.1:8920
 ```
 
 ### First-run engine setup
@@ -697,9 +707,9 @@ Or manually, in two terminals:
 # terminal 1 — backend (do NOT add --reload: on Windows, reload mode
 # disables asyncio subprocesses and the KataGo engine cannot start;
 # restart manually after backend changes)
-cd backend && uv run python -m ifgo --port 8900
+cd backend && uv run python -m ifgo --port 8920
 
-# terminal 2 — Vite dev server with /api and /ws proxied to 8900
+# terminal 2 — Vite dev server with /api and /ws proxied to 8920
 cd frontend && npm run dev    # http://localhost:5173
 
 # tests & lint

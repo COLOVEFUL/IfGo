@@ -14,7 +14,7 @@ export interface ReportContext {
 export type Scope = NonNullable<StrengthSnapshot["scope"]>;
 type Progress = Extract<WsEvent, {type:"strength_progress"}>;
 export const profiles = ["20k","15k","10k","5k","1k","1d","2d","3d","4d","5d","6d","7d","8d","9d"];
-export const perSide = profiles.length * 32;
+export const planned = (side:StrengthSnapshot["sides"][number]) => Math.min(32,side.eligible ?? 0);
 const active = (s?:StrengthSnapshot) => s?.state === "queued" || s?.state === "running";
 
 export function profileRange(ranks: readonly string[]): [number, number] | undefined {
@@ -28,29 +28,32 @@ export function profileRange(ranks: readonly string[]): [number, number] | undef
 }
 
 function matchesSource(data: Progress | StrengthSnapshot, record: RecordDetail) {
-  return data.scale === "human-profile-v3" && data.file === record.file &&
+  return data.scale === "human-profile-v4" && data.file === record.file &&
     data.record_version === record.record_version && !!record.analysis_revision &&
     data.analysis_revision === record.analysis_revision;
 }
 
 export function matchesReport(data: StrengthSnapshot, record: RecordDetail): boolean {
   const targets = data.scope === "both" ? 2 : data.scope ? 1 : 0;
+  const expected=data.sides.reduce((sum,s)=>sum+(
+    data.scope==="both" || data.scope===(s.color===1?"black":"white") ? planned(s)*profiles.length : 0),0);
   if (!matchesSource(data,record) || data.sides.length !== 2 || data.completed > data.total ||
-      data.total !== targets * perSide || (data.state === "done" && data.completed !== data.total) ||
+      data.total !== expected || (data.state === "done" && data.completed !== data.total) ||
       (data.state === "blocked") !== !targets || !!targets !== !!data.basis ||
       !!data.job_id !== !["idle","blocked"].includes(data.state)) return false;
   for (const [i, s] of data.sides.entries()) {
     const targeted = data.scope === "both" || data.scope === (i ? "white" : "black");
     const finished = s.status === "estimated" || s.status === "indistinct";
-    if (s.color !== i + 1 || s.sampled > 32 || (s.status !== "estimated" && s.ranks.length)) return false;
+    if (s.color !== i + 1 || s.sampled > planned(s) || (!!s.extra && (s.eligible!==16 || s.extra>4)) || (s.status !== "estimated" && s.ranks.length)) return false;
     if (targeted && (data.state === "done" ? !finished :
         active(data) ? s.status !== "pending" : s.status !== "ready")) return false;
     if (s.status === "pending" && !targeted) return false;
+    if (s.status === "too_short" && planned(s)>=16) return false;
     if (finished) {
-      if (!data.job_id || s.sampled !== 32 || (s.eligible ?? 0) < 32) return false;
+      if (!data.job_id || s.sampled !== planned(s) || planned(s)<16) return false;
       if (s.status === "estimated" && !profileRange(s.ranks)) return false;
     } else if (s.status !== "pending" && s.sampled !== 0) return false;
-    if ((s.status === "ready" || s.status === "pending") && (s.eligible ?? 0) < 32) return false;
+    if ((s.status === "ready" || s.status === "pending") && planned(s)<16) return false;
   }
   return true;
 }
@@ -67,7 +70,9 @@ export function mergeProgress(prior: StrengthSnapshot | undefined, ev: Progress,
     sides:prior.sides.map(s => {
       if (s.status !== "pending") return s;
       const moves = Math.floor(ev.completed / profiles.length);
-      const sampled = ev.scope === "both" ? Math.floor((moves + 2 - s.color) / 2) : moves;
+      const other = prior.sides[2-s.color];
+      const sampled = ev.scope === "both" ? Math.min(planned(s),
+        Math.max(moves-planned(other),Math.floor((moves+2-s.color)/2))) : moves;
       return {...s,sampled};
     })};
 }

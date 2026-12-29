@@ -3,6 +3,8 @@ import UiButton from "../../ui/UiButton.vue";
 import { chooseRecord, choices } from "./recentChoices";
 import RecentDialog from "./RecentDialog.vue";
 import { showDialog } from "../../ui/dialog";
+import LibraryFilters from "./LibraryFilters.vue";
+import { search } from "./search";
 import RecordImport from "../../ui/RecordImport.vue";
 import { useViewActions } from "../../ui/useViewActions";
 import { computed, onBeforeUpdate, onUpdated } from "vue";
@@ -11,7 +13,7 @@ import Icon from "../../ui/Icon.vue";
 import type { CatalogView, DeskActions } from "../../screens/menu";
 import type { RecordItem } from "../../types";
 
-const props = defineProps<{ recent?: boolean; result: CatalogView; page: number; actions: DeskActions }>();
+const props = defineProps<{ recent?: boolean; pending?:boolean; failed?:boolean; result: CatalogView; page: number; actions: DeskActions }>();
 const actions = useViewActions(props.actions);
 const pages = computed(() => Math.max(1, Math.ceil(props.result.total / props.actions.pageSize)));
 // 浏览器在排序时可能对移动的原节点触发失焦。仅在同一按钮还在且焦点退回 body 时恢复。
@@ -96,7 +98,13 @@ function info(row: RecordItem) {
       </UiButton>
       <RecordImport screen="menu" button-id="rec-import" file-id="rec-import-file" />
     </div>
-    <p class="index-status" role="status">{{ indexInfo(result) }}</p>
+    <LibraryFilters @apply="actions.search" />
+    <template v-if="pending">
+      <UiButton v-if="failed" id="lib-retry" @click="actions.page(page)">{{ t("study.refresh") }}</UiButton>
+      <p v-else role="status">{{ t("rec.loading") }}</p>
+    </template>
+    <template v-else>
+    <p class="index-status" role="status">{{ indexInfo(result) }} {{ result.scanning && search.query ? t("filter.partial") : "" }}</p>
     <table v-if="result.items.length" class="records">
       <thead>
         <tr>
@@ -147,5 +155,6 @@ function info(row: RecordItem) {
         {{ t("library.next") }}
       </UiButton>
     </div>
+    </template>
   </div>
 </template>

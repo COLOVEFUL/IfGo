@@ -53,6 +53,7 @@ def check(root):
         run(back, "uv", "run", "--no-sync", *step)
     run(front, "npm", "ci", "--no-audit", "--no-fund")
     run(front, "npm", "run", "contracts:check")
+    run(root, sys.executable, "-B", "tools/test_updates.py")
     run(front, "npm", "test")
     run(front, "npm", "run", "build")
     run(

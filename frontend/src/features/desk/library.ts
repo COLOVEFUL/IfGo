@@ -13,6 +13,8 @@ function catalogView(result: Catalog, refresh: boolean): CatalogView {
 /** 近期与完整列表共享一个读取者。取消后已完成的旧请求也不能重启轮询。 */
 export function createLibrary(ports: {
   page: () => number;
+  query?: () => string;
+  locate?: (page:number)=>void;
   pageSize: number;
   owner: (request: number, recent: boolean) => () => boolean;
   api: typeof import("../../api").api;
@@ -40,7 +42,7 @@ export function createLibrary(ports: {
     const offset = recent ? 0 : page() * PAGE;
     try {
       const data = await api<Catalog | RecordItem[]>(
-        `/api/records?meta=true&offset=${offset}&limit=${recent ? 3 : PAGE}&refresh=${refresh}`,
+        `/api/records?meta=true&offset=${offset}&limit=${recent ? 3 : PAGE}&refresh=${refresh}${recent ? "" : (ports.query?.() ?? "")}`,
         undefined,
         controller.signal,
       );
@@ -57,7 +59,8 @@ export function createLibrary(ports: {
             items: data.slice(offset, offset + PAGE),
           }
         : data;
-      if (!recent && offset && offset >= catalog.total && !catalog.scanning) return showRecords(0);
+      if (!recent && !Array.isArray(data) && data.anchor_page!=null) ports.locate?.(data.anchor_page);
+      else if (!recent && offset && offset >= catalog.total && !catalog.scanning) return showRecords(0);
       const result = catalogView(catalog, refresh);
       if (recent) desk.recent = result;
       else {

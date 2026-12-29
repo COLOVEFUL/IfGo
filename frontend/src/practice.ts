@@ -1,5 +1,5 @@
 import { isScreen } from "./app/ports";
-import { h } from "vue";
+import { h, shallowReactive } from "vue";
 import { renderView, viewEvents } from "./ui/mount";
 import PracticePrompt from "./features/practice/PracticePrompt.vue";
 import PracticeAnswer from "./features/practice/PracticeAnswer.vue";
@@ -300,7 +300,11 @@ export class Practice {
         busy = false;
       }
     };
+    const evidence = shallowReactive({
+      moves: [] as VariationMove[], index:0, jump:(_i:number)=>{},
+    });
     const restoreCompare = () => {
+      evidence.moves=[];
       this.cancel?.abort();
       this.cancel = undefined;
       dialog.classList.remove("showing-line");
@@ -313,6 +317,7 @@ export class Practice {
     const showLine = async (line: Line | "mine", mine?: number | null) => {
       if (dialog.querySelector(`[data-line="${line}"][aria-pressed="true"]`)) return restoreCompare();
       const signal = start();
+      evidence.moves=[];
       const steps = el("steps");
       stepBy = undefined;
       const mark = t(line === "mine" ? "practice.mymark" : line === "played" ? "played.mark" : "practice.topmark");
@@ -328,6 +333,9 @@ export class Practice {
       let moves: VariationMove[] = [],
         index = 1;
       const display = () => {
+        evidence.index=index;
+        evidence.moves=moves.slice();
+        evidence.jump=(next)=>{if (!signal.aborted) stepBy?.(next-index);};
         board.setVariation(moves.slice(0, index), mark);
         el("step").textContent =
           t("practice.line", { i: index - 1, n: moves.length - 1 }) + " · " + coord(moves[index - 1].point);
@@ -401,6 +409,7 @@ export class Practice {
       note.textContent = "";
       renderView(
         h(PracticeAnswer, {
+          evidence, record, n:item.n,
           beforeSpar: restoreCompare,
           spar: mine ? { record, item, request: { ...request, point: mine.move.point }, first: mine.move } : undefined,
           collect: data.fingerprint ? () => command("/api/study/exercises", {

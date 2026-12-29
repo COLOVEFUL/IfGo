@@ -4,7 +4,7 @@ import { stateSynchronized } from "../../api";
 import { errPayloadText, t } from "../../i18n";
 import type { RecordDetail, StrengthSide } from "../../types";
 import UiButton from "../../ui/UiButton.vue";
-import { perSide, profileRange, profiles, type StrengthTracker } from "./useStrength";
+import { planned, profileRange, profiles, type StrengthTracker } from "./useStrength";
 
 const props = defineProps<{ record:RecordDetail; tracker:StrengthTracker }>();
 const emit = defineEmits<{engine:[]}>();
@@ -41,8 +41,11 @@ function note(side?:StrengthSide) {
   if (!side || fault.value) return "";
   if (side.reason?.code === "engine.human_model_required") return t("strength.missing");
   if (side.reason) return errPayloadText(side.reason);
-  if (side.status === "ready") return t("strength.eligible",{n:side.eligible ?? 0});
-  const n = t("strength.status",{n:side.eligible ?? 0,m:side.sampled});
+  const count=planned(side);
+  const level=t(count>=32?"strength.standard":count>=24?"strength.enough":"strength.limited");
+  const quality=[level,side.extra?t("strength.extra",{n:side.extra}):""].filter(Boolean).join(" · ");
+  if (side.status === "ready") return t("strength.eligible",{n:side.eligible ?? 0})+" · "+quality;
+  const n = t("strength.status",{n:side.eligible ?? 0,m:side.sampled})+" · "+quality;
   if (side.status === "indistinct") return t("strength.indistinct")+" "+n;
   const end = side.ranks.includes("20k") ? t("strength.lower") :
     side.ranks.includes("9d") ? t("strength.upper") : "";
@@ -144,7 +147,7 @@ defineExpose({dismiss});
       <p v-else-if="snapshot?.state==='done'">{{ t("strength.finished") }}</p>
     </div>
     <p v-if="!busy && !fault && eligible.length" class="strength-cost">
-      {{ eligible.length===2 ? t("strength.costBoth",{one:perSide,both:2*perSide}) : t("strength.costOne",{one:perSide}) }}
+      {{ eligible.length===2 ? t("strength.costBoth",{black:planned(eligible[0])*profiles.length,white:planned(eligible[1])*profiles.length,both:(planned(eligible[0])+planned(eligible[1]))*profiles.length}) : t("strength.costOne",{one:planned(eligible[0])*profiles.length}) }}
       {{ t("strength.slow") }}
     </p>
   </section>

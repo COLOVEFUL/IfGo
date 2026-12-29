@@ -222,3 +222,25 @@ summary { cursor:pointer }
   #screen-play #pc-b { grid-area:1/1; align-self:center }
   #screen-play #pc-w { grid-area:1/3; align-self:center }
 }
+
+.opponent-feedback { background:var(--soft); border-radius:10px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:12px; margin-block:10px; font-size:14px }
+.opponent-feedback small { flex-basis:100%; font-size:13px; color:var(--ink-dim) }
+.opponent-feedback h3 { width:100%; font-size:16px; margin:0 }
+.opponent-feedback .seg { width:100%; flex-wrap:wrap }
+.opponent-feedback .btn { white-space:normal; min-height:36px }
+
+.teach-check { display:flex; align-items:center; gap:8px; cursor:pointer; line-height:1.5 }
+.teach-check input { width:19px; height:19px; accent-color:var(--jade); flex:none }
+.teach-wrap { position:relative }
+@media(max-width:900px),(max-height:530px) {
+  #screen-play .lesson-card { order:1; grid-column:1/-1 }
+}
+@media(min-width:901px) and (min-height:531px) {
+  #screen-play .play-side:has(.lesson-card) { overflow-y:auto }
+  #screen-play .lesson-card + #play-history { flex:none; min-height:max-content }
+}
+#screen-play .lesson-card { flex:none; padding:12px; border-radius:12px; background:#fffcf3; border:1px solid #b3b7a0; box-shadow:0 8px 30px #29221540; color:#26473b; font-size:14px; line-height:1.55 }
+.lesson-card strong { font-size:16px }
+.lesson-card p { margin:6px 0 12px }
+.lesson-card small { display:block; overflow-wrap:anywhere }
+.lesson-card .btn { margin:2px; min-height:42px }

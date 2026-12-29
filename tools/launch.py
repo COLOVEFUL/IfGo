@@ -124,32 +124,58 @@ def launch_lock(home):
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def stop_source(port):
-    """仅开发入口请求匹配的源码服务自行保存退出。冲突、存盘失败都中止。"""
+def verify_data_root(port,identity,home):
+    # 构建相同也可能来自另一个数据根，不能把两个独立窗口接到同一盘。
+    client=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+    try:
+        client.request("POST","/api/storage/location",b"",{
+            "Origin":f"http://127.0.0.1:{port}",
+            "X-IfGo-Build":f"{identity['build']}/{identity['protocol']}",
+        })
+        response=client.getresponse()
+        body=json.loads(response.read(65536)) if response.status==200 else None
+        location=body.get("records_dir") if isinstance(body,dict) else None
+        if not isinstance(location,str) or Path(location).resolve()!=(home/"records").resolve():
+            raise ValueError("端口已被其他数据目录占用，请选择空闲端口")
+    finally:
+        client.close()
 
-    def request(path, data=None):
-        client = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
-        try:
-            headers = {
-                "Origin": f"http://127.0.0.1:{port}",
-                "Content-Type": "application/json",
-                "X-IfGo-Build": f"source/{SOURCE['protocol']}",
-            }
-            client.request(
-                "POST" if data else "GET",
-                "/api/" + path,
-                json.dumps(data).encode() if data else None,
-                headers,
-            )
-            response = client.getresponse()
-            if response.status != 200:
-                raise ValueError(f"旧服务拒绝退出，原进程保持运行。HTTP {response.status}")
-            return json.load(response)
-        finally:
-            client.close()
 
-    revision = request("state")["session"]["revision"]
-    if not revision or not request("app/exit", {"revision": revision}).get("exiting"):
+class StaleSession(ValueError):
+    """用户确认期间会话已变化。"""
+
+
+def local_command(port,identity,path,data=None):
+    client = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    try:
+        headers = {
+            "Origin": f"http://127.0.0.1:{port}",
+            "Content-Type": "application/json",
+            "X-IfGo-Build": f"{identity['build']}/{identity['protocol']}",
+        }
+        client.request(
+            "POST" if data else "GET",
+            "/api/" + path,
+            json.dumps(data).encode() if data else None,
+            headers,
+        )
+        response = client.getresponse()
+        if response.status == 409:
+            detail = json.load(response).get("detail", {})
+            if isinstance(detail,dict) and detail.get("code")=="game.stale":
+                raise StaleSession
+        if response.status != 200:
+            raise ValueError(f"旧服务拒绝退出，原进程保持运行。HTTP {response.status}")
+        return json.load(response)
+    finally:
+        client.close()
+
+
+def stop_source(port, identity=SOURCE, *, revision=None):
+    """桌面窗口必须沿用用户确认前的会话版本。"""
+    if identity == SOURCE and revision is None:
+        revision=local_command(port,identity,"state")["session"]["revision"]
+    if not revision or not local_command(port,identity,"app/exit",{"revision":revision}).get("exiting"):
         raise ValueError("旧服务未确认保存退出")
     for _ in range(100):
         if probe(port) is None:
@@ -228,12 +254,14 @@ def prepare(identity, offline, force, rebuild=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8900)
+    parser.add_argument("--port", type=int, default=8920)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--verify", action="store_true")
     parser.add_argument("--dev", action="store_true")
+    parser.add_argument("--desktop", action="store_true")
+    parser.add_argument("--update",action="store_true",help="检查并并排安装新版")
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--backup", action="store_true")
     operation.add_argument("--check-backup", type=Path)
@@ -251,6 +279,15 @@ def main():
     identity = verify(ROOT) if packaged else SOURCE
     print("IfGo", identity["build"], "协议", identity["protocol"], flush=True)
     if args.verify:
+        return 0
+    if args.update or args.desktop:
+        if not packaged or not (ROOT/"IfGo.exe").is_file() or args.dev:
+            raise ValueError("请使用完整 Windows 自包含版")
+    if args.update:
+        import runpy
+        update = runpy.run_path(str(ROOT/"tools/updater.py"))["update"]
+        installed = update(ROOT, verify)
+        print("IFGO-INSTALLED=" + (str(installed) if installed else ""),flush=True)
         return 0
     if args.dev:
         if packaged or args.offline or args.prepare:
@@ -304,6 +341,8 @@ def main():
         if other is not None:
             if other != identity or args.prepare:
                 raise ValueError(f"端口 {args.port} 已占用，请从原窗口保存并退出")
+            if packaged:
+                verify_data_root(args.port,identity,home)
             print("复用", url)
         else:
             exe = prepare(identity, args.offline, args.prepare or args.dev, args.dev)
@@ -328,8 +367,39 @@ def main():
                 # 不终止任何可能已持有棋局的服务。
                 raise ValueError("服务握手超时，未打开页面。请检查本机服务日志")
         print(url, flush=True)
-        if not args.no_browser:
+        if args.desktop:
+            print("IFGO-HOME="+str(home),flush=True)
+            print("IFGO-READY="+("owned" if process else "reused"),flush=True)
+        elif not args.no_browser:
             webbrowser.open(url)
+    if process and args.desktop:
+        import threading
+
+        def close_owned():
+            # 只接受私有父进程管道中的退出操作。复用实例绝不会进入该分支。
+            revision = None
+            with os.fdopen(os.dup(sys.stdin.fileno()), "rb", buffering=0) as channel:
+                while raw := channel.readline(256):
+                    line=raw.strip().decode("ascii",errors="replace")
+                    try:
+                        if process.poll() is not None or probe(args.port)!=identity:
+                            raise ValueError("服务已更换")
+                        if line=="PREPARE":
+                            revision=local_command(args.port,identity,"state")["session"]["revision"]
+                            if not revision:
+                                raise StaleSession
+                            print("IFGO-CONFIRM="+revision,flush=True)
+                            continue
+                        if not revision or line!="EXIT "+revision:
+                            raise StaleSession
+                        stop_source(args.port,identity,revision=revision)
+                        return
+                    except StaleSession:
+                        print("IFGO-CLOSE-STALE",flush=True)
+                    except Exception:
+                        print("IFGO-CLOSE-FAILED",flush=True)
+                    revision=None
+        threading.Thread(target=close_owned,daemon=True).start()
     if process:
         try:
             return process.wait()

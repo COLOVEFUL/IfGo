@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from ifgo import main, settings
 from ifgo.analysis_queue import EngineError
+from ifgo.review.fox import evaluate
 from ifgo.review.jobs import ReviewReq
 from ifgo.review.profile import estimate, log_probability, schedule, select, selections
 from ifgo.review.scale import RANKS, SCALE
@@ -45,9 +46,10 @@ def test_select_limits_and_interleaving():
         positions[i]["best"] = None
     black, white = selections(game, "x", {"positions": positions})
     assert black.eligible == 31
-    assert black.status == "too_short"
+    assert black.status == "ready"
     assert white.numbers == tuple(range(14, 139, 4))
-    assert list(schedule((black, white))) == [(WHITE, n) for n in white.numbers]
+    assert len(list(schedule((black, white)))) == 63
+    assert list(schedule((black, white)))[-1] == (WHITE, white.numbers[-1])
     positions[10]["best"] = {"point": 0}
     black = select(game, "x", positions, BLACK)
     assert black.numbers == (11, *range(77, 138, 2))
@@ -146,7 +148,12 @@ def test_disagreement_and_tied_votes():
 
 @pytest.mark.parametrize(
     "rows",
-    [[(0.0,) * len(RANKS)] * 31, [(0.0,) * (len(RANKS) - 1)] * 32, [(math.nan,) * len(RANKS)] * 32],
+    [
+        [(0.0,) * len(RANKS)] * 15,
+        [(0.0,) * len(RANKS)] * 33,
+        [(0.0,) * (len(RANKS) - 1)] * 32,
+        [(math.nan,) * len(RANKS)] * 32,
+    ],
 )
 def test_invalid_scores(rows):
     with pytest.raises(EngineError):
@@ -388,7 +395,7 @@ def test_strength_transport_and_full_run(session, tmp_path):
         await task
         done = await request(params)
         assert done["state"] == "done", done
-        assert done["scale"] == "human-profile-v3"
+        assert done["scale"] == "human-profile-v4"
         assert done["completed"] == 896
         assert [s["ranks"] for s in done["sides"]] == [["1d"], ["9d"]]
         assert [s["sampled"] for s in done["sides"]] == [32, 32]
@@ -596,24 +603,24 @@ def test_same_side_move_does_not_spoil_other_player(session, tmp_path):
         assert moves[9][0] == WHITE
         assert moves[10] == (WHITE, 0)
         assert moves[-1][0] != kwargs["to_move"]
-        assert kwargs["to_move"] == BLACK
+        assert kwargs["to_move"] in (BLACK, WHITE)
         policy = [0.0] * 362
         policy[len(moves)] = 0.5 if kwargs["human_profile"] == "rank_1d" else 0.125
         policy[-1] = 0.999 - policy[len(moves)]
-        return SimpleNamespace(to_move=BLACK, human_policy=policy)
+        return SimpleNamespace(to_move=kwargs["to_move"], human_policy=policy)
 
     async def run():
         engine.analyze.side_effect = answer
         idle = await request(params)
         assert [s["eligible"] for s in idle["sides"]] == [32, 31]
-        assert idle["total"] == 448
+        assert idle["total"] == 882
         await request(dict(params, action="start", basis=idle["basis"]), post=True)
         await host.strength.active.task
         result = await request(params)
         assert result["state"] == "done"
-        assert engine.analyze.await_count == 448
+        assert engine.analyze.await_count == 882
         assert result["sides"][0]["ranks"] == ["1d"]
-        assert result["sides"][1]["status"] == "too_short"
+        assert result["sides"][1]["status"] == "estimated"
 
     asyncio.run(run())
 
@@ -772,3 +779,48 @@ def test_limit_progress_and_invalidate_prior_side(session, monkeypatch):
         assert (await request(params))["state"] == "idle"
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("count", "extra"), [(11, 0), (12, 4), (15, 1), (16, 0), (23, 0), (24, 0), (31, 0), (32, 0)]
+)
+def test_sample_tiers(count, extra):
+    game, positions = sample(10 + 2 * (count + 4))
+    for i in range(4):
+        positions[10 + 2 * i].update(
+            winrate_black=0.98 if i % 2 else 0.02, score_lead_black=-10 if i % 2 else 10
+        )
+    pick = select(game, "x", positions, BLACK)
+    assert pick.extra == extra
+    assert len(pick.numbers) == (count + extra if count >= 12 else 0)
+    assert tuple(sorted(pick.numbers)) == pick.numbers
+    if count == 12:
+        positions[10]["score_lead_black"] = 10.01
+        assert select(game, "x", positions, BLACK).status == "too_short"
+        positions[10].update(score_lead_black=0, winrate_black=0.01999)
+        assert select(game, "x", positions, BLACK).status == "too_short"
+
+
+def test_short_blocks_require_signal_in_every_group():
+    clear = (1.0,) + (0.0,) * (len(RANKS) - 1)
+    flat = (0.0,) * len(RANKS)
+    for length in range(16, 33):
+        assert estimate([clear] * length) == ["20k"]
+    assert estimate([flat] * 5 + [clear] * 11) == []
+    assert estimate([flat] * 6 + [clear] * 18) == ["20k"]
+
+
+def test_fox_historical_requires_full_window_and_skips_ai():
+    game, _ = sample(120)
+    result = evaluate(game, "imported/a.sgf")
+    assert [x.moves for x in result] == [60, 60]
+    assert all(x.status == "ok" and x.high != x.low for x in result)
+    game.handicap = 2
+    assert evaluate(game, "a")[0].status == "unsupported"
+    game.handicap = 0
+    game.moves.pop()
+    assert evaluate(game, "a")[0].status == "short"
+    game.moves[1] = (WHITE, None)
+    assert evaluate(game, "a")[1].status == "unsupported"
+    local = parse_sgf(b"(;SZ[19]KM[7.5]CP[IfGo]IGHC[B];B[aa];W[bb])")
+    assert evaluate(local, "a.sgf")[1].status == "ai"

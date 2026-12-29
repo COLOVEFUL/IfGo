@@ -28,6 +28,8 @@ from ifgo.study.models import (
     Snapshot,
     StudyCatalog,
     StudyExport,
+    WeekEntry,
+    WeeklyLog,
     grade,
     require,
     verify_move,
@@ -477,3 +479,26 @@ class StudyStore:
 
 def now():
     return int(time.time())
+
+
+def week(db, current):
+    # 多取一天，以便浏览器按当地午夜和夏令时划分日期。保留作答顺序及未评分占位。
+    recent = db.execute(
+        """SELECT a.body FROM attempts a JOIN exercises x ON x.active=a.edition
+        WHERE x.archived=0 AND json_extract(a.body,'$.at') BETWEEN ? AND ?
+        ORDER BY a.rowid""",
+        (current - DAY * 8, current),
+    )
+    entries = []
+    for row in recent:
+        item = Attempt.model_validate_json(row["body"])
+        scored = item.action != "reveal" and item.status == "scored"
+        entries.append(
+            WeekEntry(
+                edition=item.edition,
+                at=item.at,
+                grade=item.grade if scored else None,
+                loss=item.loss if scored else None,
+            )
+        )
+    return WeeklyLog(entries=entries, now=current)

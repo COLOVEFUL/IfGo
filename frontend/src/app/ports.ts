@@ -7,6 +7,7 @@ export const navigation = shallowReactive({
   screen: "menu" as Screen,
   canPlay: false,
   canReview: false,
+  fromLibrary: "",
   trial: false,
 });
 export function isScreen(screen: Screen) {

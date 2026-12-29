@@ -13,6 +13,7 @@ from ifgo.game import (
 )
 from ifgo.katago import Analysis, EngineError
 from ifgo.rules import BLACK, EMPTY, WHITE, IllegalMove
+from ifgo.teaching import assess
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +26,30 @@ def _required_analysis(value: Analysis | None) -> Analysis:
     if value is None:
         raise EngineError(code="engine.exited")
     return value
+
+
+async def _pause(owner, g, current, moves):
+    if not g.teaching:
+        return False
+    if g.lesson:
+        return True
+    if not g.lesson_accepted and moves and moves[-1][1] is not None:
+        version = owner.revision
+        lesson = await assess(owner.state, g, moves)
+        if not current() or owner.revision != version or not owner.needs_move():
+            return True
+        if lesson:
+            owner.changed(g)
+            g.lesson = lesson
+            return True
+    return False
+
+
+def _play(g, point):
+    if point is None:
+        g.pass_move(g.to_play)
+    else:
+        g.play(g.to_play, point)
 
 
 async def ai_move(owner: SessionCoordinator) -> None:
@@ -41,6 +66,8 @@ async def ai_move(owner: SessionCoordinator) -> None:
     owner.state.emit_state()
     try:
         moves = [(m.color, m.point) for m in g.moves]
+        if await _pause(owner, g, current, moves):
+            return
         point, _ana = await owner.state.engine.pick_move(
             moves,
             g.to_play,
@@ -55,10 +82,7 @@ async def ai_move(owner: SessionCoordinator) -> None:
             or moves != [(m.color, m.point) for m in g.moves]
         ):
             return
-        if point is None:
-            g.pass_move(g.to_play)
-        else:
-            g.play(g.to_play, point)
+        _play(g, point)
         owner.changed(g)
         await owner.state.hints.cancel_stale()
     except (EngineError, IllegalMove) as e:

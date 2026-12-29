@@ -11,6 +11,7 @@ import { difficultyLabel } from "../../difficulty";
 import { restoringTrial, restoringGame, gameClocks, savedInfo, trialInfo } from "../../session";
 import type { DeskModel, DeskActions } from "../../screens/menu";
 import Records from "./Records.vue";
+const noRows = { items:[], total:0, scanning:false, invalid:0, error:false };
 import StorageDialog from "../storage/StorageDialog.vue";
 import DuePractice from "../study/DuePractice.vue";
 import StudyDialog from "../study/StudyDialog.vue";
@@ -183,8 +184,7 @@ const label = computed(() => {
     <div class="panel menu-panel" id="menu-panel">
       <template v-if="model.library">
         <div v-if="model.error" class="sec" role="alert">{{ model.error }}</div>
-        <Records v-if="model.catalog" :result="model.catalog" :page="model.page" :actions="libraryActions" />
-        <div v-else-if="!model.error" class="sec">{{ t("rec.loading") }}</div>
+        <Records :result="model.catalog ?? noRows" :pending="!model.catalog" :failed="!!model.error" :page="model.page" :actions="libraryActions" />
       </template>
       <EnginePanel v-else-if="model.status" :model="model" :actions="actions" :st="model.status" />
     </div>

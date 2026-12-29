@@ -5,10 +5,17 @@ import asyncio
 from fastapi import APIRouter
 
 from ifgo import runtime
+from ifgo.contracts import StorageLocation
 from ifgo.storage_usage import CleanRequest, Usage, clear_analysis, inspect_space
 from ifgo.transport_errors import map_failures
 
 router = APIRouter(prefix="/api/storage")
+
+
+@router.post("/location")
+async def location() -> StorageLocation:
+    """受写请求来源和构建校验保护的只读握手，不遍历文件。"""
+    return StorageLocation(records_dir=str(runtime.records_dir().resolve()))
 
 
 @router.post("/usage")

@@ -99,6 +99,9 @@ class GameSession:
         self.dead_stones: set[int] = set()
         self.score_preview: dict | None = None
         self.ai_thinking = False
+        self.teaching = False
+        self.lesson: dict | None = None
+        self.lesson_accepted = False
 
     # ── 快照 ─────────────────────────────────────────────
 
@@ -163,6 +166,8 @@ class GameSession:
             "dead_stones": sorted(self.dead_stones),
             "score_preview": self.score_preview,
             "ai_thinking": self.ai_thinking,
+            "teaching": self.teaching,
+            "lesson": self.lesson,
         }
 
     # ── 行棋 ─────────────────────────────────────────────

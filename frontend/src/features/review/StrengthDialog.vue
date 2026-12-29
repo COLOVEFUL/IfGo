@@ -9,6 +9,7 @@ import UiButton from "../../ui/UiButton.vue";
 import StudyClock from "../study/StudyClock.vue";
 import { comparison, initialSide, performanceReport, type Color, type Segment } from "./performance";
 import { profiles, type StrengthTracker, type ReportContext } from "./useStrength";
+import QuickStrength from "./QuickStrength.vue";
 import StrengthBoard from "./StrengthBoard.vue";
 import StrengthSegments from "./StrengthSegments.vue";
 import StrengthProfiles from "./StrengthProfiles.vue";
@@ -113,6 +114,7 @@ onBeforeUnmount(()=>dialog.value?.close());
       </div>
       <StudyClock v-if="(desk.game && !desk.game.takeover) || desk.session?.paused" :model="desk" :resume="resume" :home="home" />
     </div>
+    <QuickStrength v-if="!stale" :key="record.record_version" :record="record" />
     <div v-if="wait" class="strength-wait">
       <p role="status">{{ wait }}</p>
       <UiButton v-if="stale" id="strength-reread" @click="close(); emit('reload')">{{ t("strength.reread") }}</UiButton>

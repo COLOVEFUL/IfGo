@@ -3,6 +3,8 @@ import UiButton from "../../ui/UiButton.vue";
 import { restoringTrial, suspendingGames } from "../../session";
 import { isScreen } from "../../app/ports";
 import { useViewActions } from "../../ui/useViewActions";
+import { analysisSource } from "../../model-label";
+import { pointLabel } from "../practice/feedback";
 import HintList from "../../ui/HintList.vue";
 import VariationBar from "../../ui/VariationBar.vue";
 import Emphasis from "../../ui/Emphasis.vue";
@@ -64,13 +66,25 @@ watch(
             :text="t('play.rules_move', { n: s.moves.length + 1 })"
         /></template>
       </div>
+      <strong v-if="s?.teaching">{{ t("teach.active") }}</strong>
       <div class="strength-note" id="strength-info">{{ model.strength }}</div>
     </aside>
-    <section class="board-wrap">
+    <section class="board-wrap teach-wrap">
       <div class="board-frame"><canvas id="play-canvas"></canvas></div>
     </section>
     <aside class="panel right play-side">
       <PlayerCard side="w" :game="model.game" :clocks="model.clocks" />
+      <div v-if="s?.lesson" class="lesson-card" role="alert" :key="model.revision">
+        <strong>{{ t("teach.alert",{n:s.moves.length, point:pointLabel(s.lesson.played,s.size)}) }}</strong>
+        <p v-if="s.lesson.loss != null && s.lesson.win_loss != null">
+          {{ t("teach.fact", { best:pointLabel(s.lesson.best ?? null,s.size),
+            loss:s.lesson.loss.toFixed(1), delta:s.lesson.win_loss.toFixed(1) }) }}
+          <small>{{ analysisSource(s.lesson.model ?? "",s.lesson.visits ?? 0) }}</small>
+        </p>
+        <p v-else>{{ t("teach.unknown") }}</p>
+        <UiButton variant="primary" id="teach-undo" @click="actions.undo">{{ t("teach.retry") }}</UiButton>
+        <UiButton id="teach-next" @click="actions.acceptLesson(model.revision)">{{ t("teach.continue") }}</UiButton>
+      </div>
       <div id="play-history" :hidden="scoring">
         <div class="sec move-history">
           <UiButton v-if="s?.takeover" id="save-branch" @click="showDialog(SaveBranch, {revision:model.revision, position:s.position_id})">

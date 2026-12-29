@@ -12,6 +12,8 @@ import { feedbackMarks, pointLabel, studyFeedback } from "../practice/feedback";
 import { analysisSource } from "../../model-label";
 import { t, errText } from "../../i18n";
 import type { DeskActions, DeskModel } from "../../screens/menu";
+import WeeklyView from "./WeeklyView.vue";
+const weekly = ref(false);
 import StudyClock from "./StudyClock.vue";
 import AttemptHistory from "./AttemptHistory.vue";
 import { scheduleText, studyTime, type Card } from "./schedule";
@@ -469,6 +471,11 @@ function readFile() {
         </UiButton>
       </section>
       <template v-else-if="!grouped && !current && catalog && !readFailed">
+        <UiButton id="study-week" variant="toggle" :pressed="weekly" :disabled="busy" @click="weekly=!weekly">
+          {{ t(weekly ? "study.back" : "week.title") }}
+        </UiButton>
+        <WeeklyView v-if="weekly" :cards="catalog.cards" :now="now" :busy="busy" @practice="c=>open(c)" />
+        <template v-else>
         <div class="study-actions">
           <UiButton
             variant="toggle"
@@ -588,6 +595,7 @@ function readFile() {
             <input type="file" hidden ref="file" accept=".json" @change="readFile" />
           </div>
         </details>
+        </template>
       </template>
       <div v-else-if="question && current" class="study-work">
         <div class="board-frame">

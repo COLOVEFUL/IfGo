@@ -58,3 +58,7 @@ Vue 3.5.48 用于复盘任务和关键手列表，随本地构建产物分发。
 使用 uv 单独获取 python-build-standalone Windows x64 的 CPython 3.12.14。Python 的许可随运行时置于 `runtime/LICENSE.txt`。运行依赖按 `backend/uv.lock` 选择，发行清单列出实际安装版本，保留各 wheel 自带的许可文件、版权声明和元数据。构建工具 uv、Node、npm 与开发依赖不随包交付。
 
 The standalone package includes CPython 3.12.14 for Windows x64 from python-build-standalone. See `runtime/LICENSE.txt` and each installed distribution's `runtime/packages/*.dist-info` directory for license texts and notices. The runtime inventory is recorded in `manifest.json`.
+
+## Windows 桌面窗口
+
+Windows x64 自包含版另附 [Microsoft.Web.WebView2 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40) 的 WinForms、Core 及 x64 加载器。发行包附带 SDK 原文 `WebView2-LICENSE.txt` 和 `WebView2-NOTICE.txt`。WebView2 Runtime 与 .NET Framework 使用系统组件。

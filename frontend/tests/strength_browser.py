@@ -195,7 +195,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
                 )
                 if capture:
                     page.screenshot(path=str(capture / f"report-{locale}-{width}.png"))
-                report.locator("summary").click()
+                report.locator("summary:not(#quick-strength)").click()
                 assert report.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 expect(page.locator("#strength-close")).to_be_in_viewport()
@@ -249,7 +249,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         expect(titles).to_have_text(["约 5K–1D", "约 1K–3D"])
         expect(report.locator('[data-player="1"]')).to_contain_text("取样 32 手")
         expect(report.locator('[data-player="1"]')).to_contain_text("范围较宽")
-        report.locator("summary").click()
+        report.locator("summary:not(#quick-strength)").click()
         expect(report).to_contain_text("256 种组合")
         page.keyboard.press("Escape")
         page.click("#nav-lang")

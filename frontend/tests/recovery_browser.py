@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from strength_browser import strength_report
+from v02_browser import filters, fox_fast
 from feedback_browser import collection_updates, move_feedback, score_after_due, study_clock, study_schedule
 
 FRONTEND = Path(__file__).resolve().parents[1]
@@ -1789,6 +1790,11 @@ def study_library(ctx, url, folder):
     p.set_viewport_size({"width":390,"height":740})
     p.wait_for_function("()=>document.querySelector('#study-board').getBoundingClientRect().right < 390")
     assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    p.click("#study-list")
+    p.click("#study-week")
+    expect(p.locator(".weekly-view article")).to_have_count(1)
+    p.click(".week-open")
+    expect(p.locator(".study-attempt")).to_have_count(0)
     p.keyboard.press("Escape")
     expect(p.locator("#card-study")).to_be_focused()
     p.close()
@@ -2372,6 +2378,24 @@ def practice_review(ctx, url, folder):
         }) + "\n")
     page.route(path, my_pass)
     original = page.locator(".compare-list").inner_text()
+    page.click('[data-line="mine"]')
+    page.click(".line-insight summary")
+    expect(page.locator(".line-insight nav button").first).to_contain_text("停")
+    page.locator(".line-insight nav button").last.click()
+    expect(page.locator("#practice-step")).to_contain_text("1/1")
+    page.click("#practice-share")
+    card = page.locator("dialog.share-panel[open]")
+    card.locator("input:not([type=checkbox])").fill("下一手呢？")
+    card.locator("input[type=checkbox]").check()
+    expect(card.locator("canvas")).to_have_attribute("height","1454")
+    with page.expect_download() as event:
+        card.locator(".save-card").click()
+    assert event.value.suggested_filename == "IfGo-position.png"
+    image = event.value.path().read_bytes()
+    assert image.startswith(b"\x89PNG") and b"exercise.sgf" not in image
+    card.locator(".close-card").click()
+    page.click(".line-insight summary")
+    page.keyboard.press("Escape")
     for _ in range(4):
         page.click('[data-line="mine"]')
         expect(page.locator("#practice-step")).to_contain_text("0/1")
@@ -3464,6 +3488,8 @@ def main():
                     "page", lambda page: page.on("pageerror", lambda err: errors.append(str(err)))
                 )
                 if "--notebook" in sys.argv:
+                    filters(ctx,url,folder)
+                    fox_fast(ctx,url,folder)
                     notebook_game(ctx, url, folder)
                     assert not errors, errors
                     return

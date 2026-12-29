@@ -116,6 +116,11 @@ export const playActions = {
     if (isScreen("play") && state?.takeover && trial && event.detail <= 1) void restoreTrial(trial);
   },
   undo: doUndo,
+  async acceptLesson(revision:string) {
+    if (!state?.lesson || revision !== session?.revision) return;
+    try { await command("/api/game/lesson", { revision:requireRevision(revision) }); }
+    catch (error) { toast(errText(error), true); }
+  },
   pass: doPass,
   score: doScore,
   resign: doResign,
@@ -565,6 +570,7 @@ function showResultDialog(s: GameState): void {
     line = sp ? t("play.score_text", scoreParts(sp, s.komi)) : t("play.draw_text");
   }
   showDialog(Result, {
+    game:s, model:engineStatus?.engine?.model ?? "",
     who,
     line,
     takeover: s.takeover,

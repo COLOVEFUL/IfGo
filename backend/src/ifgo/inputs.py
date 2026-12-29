@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ifgo import settings
 from ifgo.rules import BLACK, WHITE
@@ -28,10 +28,18 @@ class NewGameReq(SwitchReq):
     difficulty: str = settings.DEFAULT_DIFFICULTY
     ai_style: str = "auto"
     human_color: Literal[1, 2] = BLACK
+    teaching: bool = Field(default=False, strict=True)
     time_preset: str = "standard"  # standard | blitz | long | free
     komi: float = Field(default=settings.KOMI, allow_inf_nan=False)
     black_name: str = "Black"
     white_name: str = "White"
+
+    @model_validator(mode="after")
+    def check_teaching(self):
+        if self.teaching and (self.mode != "ai" or self.time_preset != "free"):
+            msg = "教学只适用于不限时人机棋局"
+            raise ValueError(msg)
+        return self
 
 
 class MoveReq(GameAction):

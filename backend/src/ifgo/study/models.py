@@ -216,3 +216,15 @@ class StudyExport(Strict):
     format: Literal[1]
     body: str
     checksum: Digest
+
+
+class WeekEntry(Strict):
+    edition: Id
+    at: Stamp
+    grade: Grade | None
+    loss: FiniteFloat | None
+
+
+class WeeklyLog(Strict):
+    now: Stamp
+    entries: list[WeekEntry]

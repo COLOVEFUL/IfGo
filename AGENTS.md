@@ -8,9 +8,9 @@
 
 - **重启前先检查并保护未完棋局。** 每个服务最多一盘活动棋，返回菜单不会停表或暂停 AI。`dev.bat` 先校验 Node，再请求同协议源码服务保存退出并重建前端。端口冲突或存盘失败时停止调试启动。
 - 测试开局、接管、终局、恢复或大棋谱库时，**用独立实例和临时棋谱目录**。确认前端连到测试端口，避免写入用户的 `records/`。
-- `start.bat` 只复用同一构建、协议的服务。发行包数据在 `%LOCALAPPDATA%\IfGo`，开发环境仍用仓库目录。后端改动需重启，静态页面改动需重新构建。用 `python -m ifgo` 绑定本机退出操作。Windows 上 uvicorn 用单进程，禁用 `--reload` 和 `--workers`，以支持异步子进程。
-- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 要求本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护 `.record-views.json`、`.notes-*.json` 和 `study.sqlite3`，不按索引清理。
-- 引擎程序、模型、`choice.json` 和 `KataGoData/` 不入库。`package.bat` 按白名单新建 CPU 轻量包，`--standalone` 附运行时。
+- `start.bat` 复用须同构建与协议，发行版另核对棋谱根。发行包数据在 `%LOCALAPPDATA%\IfGo`，开发环境仍用仓库目录。后端改动需重启，静态页面改动需重新构建。用 `python -m ifgo` 绑定本机退出操作。Windows 上 uvicorn 用单进程，禁用 `--reload` 和 `--workers`，以支持异步子进程。
+- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 限本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护 `.record-views.json`、`.notes-*.json` 和 `study.sqlite3`，不按索引清理。
+- 引擎、模型、`choice.json`、`KataGoData/` 不入库。`package.bat --standalone` 含运行时、桌面与可选更新。
 
 ## OpenSpec 与交付
 
@@ -34,18 +34,18 @@
 
 | 涉及任务 | 规格 |
 | --- | --- |
-| 普通开局、悔棋、路数、棋盘绘制、最近落子、菜单往返 | [对局](openspec/specs/game-session/spec.md) |
+| 开局、主动教学、悔棋、路数、棋盘、菜单 | [对局](openspec/specs/game-session/spec.md) |
 | 棋桌、棋具、棋盘缩放、开局预设、键盘与布局 | [界面](openspec/specs/interface-navigation/spec.md) |
 | 未完局保护、保存暂离、恢复文件、版本冲突、退出保存 | [恢复与保护](openspec/specs/game-recovery/spec.md) |
 | 提子、自杀、超级劫、合法性试探 | [棋规](openspec/specs/go-rules/spec.md) |
 | 主时、读秒、超时判负 | [计时](openspec/specs/time-control/spec.md) |
 | 双停、死活改判、计分、恢复与确认 | [点目](openspec/specs/scoring/spec.md) |
-| SGF、棋谱库、摆子、书签与笔记 | [棋谱](openspec/specs/game-records/spec.md) |
+| SGF、筛选、摆子、书签与笔记 | [棋谱](openspec/specs/game-records/spec.md) |
 | 原谱回放、游标、整谱分析、曲线与缓存 | [复盘](openspec/specs/game-review/spec.md) |
-| 双方棋力、估算与个人近况 | [棋力报告](openspec/specs/review-strength/spec.md) |
-| 先练、选题、重下、再战与双盘对照 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
+| 棋力、野狐快估与个人近况 | [棋力报告](openspec/specs/review-strength/spec.md) |
+| 选题、重下、再战、对照、解说与分享 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
 | 空间统计、清理和偏好迁移 | [本地数据](openspec/specs/local-data/spec.md) |
-| 跨谱收藏、单题和分组复练、历史与迁移 | [复练](openspec/specs/spaced-study/spec.md) |
+| 收藏、复练、历史、周报与迁移 | [复练](openspec/specs/spaced-study/spec.md) |
 | 棋盘点击接管、试下悔棋与返回原谱 | [试下](openspec/specs/trial-play/spec.md) |
 | 推荐、快搜、搜索共享与取消、复盘实战下一手 | [AI 推荐](openspec/specs/ai-hints/spec.md) |
 | 上一手、一选、胜率变化、损目、色阶与评级 | [着手评级](openspec/specs/move-grading/spec.md) |
@@ -67,19 +67,19 @@
 | 根目录 | [引擎与生命周期实测](docs/engineering/performance.md) | `tools/stability.py` |
 | `frontend/` | 更新或核对 [跨端协议](docs/engineering/ai-analysis.md) | `npm run contracts` 或 `npm run contracts:check` |
 | `backend/` | 安装依赖及开发工具 | `uv sync --group dev` |
-| `backend/` | 启动服务（端口空闲时） | `uv run python -m ifgo --port 8900` |
+| `backend/` | 启动服务（端口空闲时） | `uv run python -m ifgo --port 8920` |
 | `backend/` | 全量测试或只测超级劫 | `uv run pytest` 或 `uv run pytest tests/test_rules.py -k superko` |
 | `backend/` | 静态检查 | `uv run ruff check .` |
 | `backend/` | 引擎冒烟测试（需已安装引擎） | `uv run python scripts/smoke_engine.py` |
 | `backend/` | [棋力校准](docs/rank-calibration.md)，交换黑白 | `uv run python scripts/check_ranks.py --rank 10k --pairs 6` |
-| `frontend/` | 安装依赖并启动开发服 5173（默认代理到 8900） | Node 24.22.1 下 `npm ci` 后 `npm run dev` |
+| `frontend/` | 安装依赖并启动开发服 5173（默认代理到 8920） | Node 24.22.1 下 `npm ci` 后 `npm run dev` |
 | `frontend/` | 构建到 `frontend/dist/` 或仅检查类型 | `npm run build` 或 `npm run typecheck` |
 | `frontend/` | 单元测试，无需引擎 | `npm test` |
 | `frontend/` | Playwright 回归，先同步后端依赖 | `npm run test:recovery` |
 
 ## 核心约束与排错入口
 
-- [对局状态](docs/engineering/game-state.md)　`main.create_app` 注入实例资源，`application.AppState` 聚合资源，`sessions.SessionCoordinator` 独占活动棋与版本。`api/` 只转接命令，对局写请求须带当前 `revision`。`game.py` 和 `rules.py` 不导入框架、存储或引擎。换局先核对 `session.revision`、校验目标并保存，再取消旧 AI。禁止回落到旧服务换局。异步回复核对会话与回合，点目还须处于 `scoring`。
+- [对局状态](docs/engineering/game-state.md)　`main.create_app` 注入实例资源，`application.AppState` 聚合资源，`sessions.SessionCoordinator` 独占活动棋与版本。`api/` 只转接命令，对局写请求含 `/api/game/lesson` 须带 `revision`。`game.py` 和 `rules.py` 不导入框架、存储或引擎。换局先核对 `session.revision`、校验目标并保存，再取消旧 AI。禁止回落到旧服务换局。异步回复核对会话与回合，点目还须处于 `scoring`。
 - [恢复与并发](docs/engineering/game-state.md#恢复与并发)　正式棋仅存一份恢复记录，重启后保持暂停。最近两盘试下独立保存，不覆盖正式棋、不写 SGF。`/api/game/resume` 用于退出点目，回到棋局画面不能调用它。
 - [棋谱与复盘](docs/engineering/record-compatibility.md)　普通新局限 9、13、19 路，棋谱与接管支持 2–19 路。接管核对原谱版本与手数，同名换谱从第 0 手打开。预览只读。[终局存谱](docs/engineering/record-compatibility.md#库内文件与导入)待处理时禁止交接，重试不能重复存谱。
 - **棋规与坐标**　`game.py` 管轮次、时钟和点目，`rules.py` 按盘面及下一行棋方判超级劫。左上为 0 点，与停着分开。`point = y * size + x`，y 向下递增。KataGo 列跳 I、行从底部数，SGF 不跳字母。
@@ -89,8 +89,8 @@
 
 ## 代码与提交
 
-- 代码注释用中文。界面文案同步 `frontend/src/locales/` 下的 `zh.ts` 和 `en.ts`。只在渲染时调用 `t()`，切换语言后重放状态。
+- 代码注释用中文。界面文案同步 `frontend/src/locales/` 下的 `zh.ts` 和 `en.ts`。渲染时才调用 `t()`，切换语言后重放状态。
 - 结构化错误传 `{"code","args"}`，由 `i18n.errText` 本地化。新增错误同步 `errors.py`、`ERR_KEY` 和两份词典。
 - Windows 批处理用 UTF-8 无 BOM、CRLF，中文注释和输出前执行 `chcp 65001`。用 `git ls-files --eol -- start.bat` 确认 `w/crlf`。
-- 仅维护根指引，不建 `CLAUDE.md`。修改后用 `(Get-Item -LiteralPath AGENTS.md).Length` 核对，目标 ≤ 12,000 字节（UTF-8）。
+- 只维护根指引，不建 `CLAUDE.md`。修改后用 `(Get-Item -LiteralPath AGENTS.md).Length` 核对，目标 ≤ 12,000 字节（UTF-8）。
 - 提交信息使用中文 Conventional Commits，如 `fix: 修复复盘游标回退`。

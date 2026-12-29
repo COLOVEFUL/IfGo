@@ -11,6 +11,10 @@ class Wire(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
 
 
+class StorageLocation(Wire):
+    records_dir: str
+
+
 class ErrPayload(Wire):
     code: str
     args: dict[str, Any]

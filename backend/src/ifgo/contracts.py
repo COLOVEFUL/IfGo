@@ -11,6 +11,7 @@ from ifgo.wire.common import (
     Problem,
     Rate,
     Side,
+    StorageLocation,
     Wire,
 )
 from ifgo.wire.engine import (
@@ -72,6 +73,8 @@ from ifgo.wire.review import (
     ErrorEvent,
     Estimate,
     FileReply,
+    FoxReference,
+    FoxSide,
     HintFrame,
     HintMove,
     HintPosition,
@@ -134,6 +137,8 @@ __all__ = [
     "Failure",
     "FaultEvent",
     "FileReply",
+    "FoxReference",
+    "FoxSide",
     "GameReply",
     "GameState",
     "HintFrame",
@@ -180,6 +185,7 @@ __all__ = [
     "StateStamp",
     "StatusEvent",
     "Stone",
+    "StorageLocation",
     "StrengthRequest",
     "StrengthSnapshot",
     "TerritoryData",

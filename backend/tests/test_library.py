@@ -5,8 +5,10 @@ import hashlib
 import json
 import os
 import threading
+from types import SimpleNamespace
 
 from ifgo import library
+from ifgo.api import records as records_api
 from ifgo.library import RecordIndex
 from ifgo.review.jobs import ReviewJob
 
@@ -339,5 +341,65 @@ def test_remember_during_initial_inventory(tmp_path, monkeypatch):
             names = [r["file"] for i in range(0, 90, 30) for r in current.page(i, 30, {})["items"]]
             assert len(names) == 90
             assert len(set(names)) == 90
+
+    asyncio.run(run())
+
+
+def test_combined_filter_all_pages():
+    from ifgo.records.filters import matching  # noqa: PLC0415
+
+    rows = [
+        {
+            "file": f"game-{n:03}.sgf",
+            "black": "林棋手",
+            "white": "Max",
+            "date": f"2026-12-{n % 28 + 1:02}",
+            "size": 19,
+            "result": "B+R",
+            "record_version": "v",
+            "analyzed": True,
+        }
+        for n in range(82)
+    ]
+    rows[-1].update(white="FoxTarget", size=9, result="W+0.5")
+    selected = matching(
+        rows,
+        {},
+        player="fOXt",
+        size=9,
+        winner="W",
+        since=rows[-1]["date"],
+        until=rows[-1]["date"],
+        analysis="done",
+    )
+    assert [row["file"] for row in selected] == ["game-081.sgf"]
+    assert not matching(rows, {("game-081.sgf", "v"): "running"}, player="target", analysis="done")
+    assert len(matching(rows, {}, player="林", winner="B")) == 81
+
+
+def test_filter_reports_progress_at_snapshot(monkeypatch):
+    async def run():
+        first = asyncio.Event()
+        first.set()
+        index = SimpleNamespace(
+            rows=[],
+            first=first,
+            start=lambda **_kw: None,
+            page=lambda *_args: {"revision": len(index.rows), "scanning": not index.rows},
+        )
+        state = SimpleNamespace(reviews=SimpleNamespace(active={}))
+        monkeypatch.setattr(records_api, "library_index", lambda: index)
+        monkeypatch.setattr(records_api, "current_state", lambda: state)
+
+        def match(rows, *args, **kwargs):
+            index.rows[:] = [{"file": "match.sgf"}]
+            return rows
+
+        monkeypatch.setattr(records_api, "matching", match)
+        partial = await records_api.records(meta=True, player="match")
+        assert partial == {"revision": 0, "scanning": True, "total": 0, "items": []}
+        complete = await records_api.records(meta=True, player="match")
+        assert not complete["scanning"]
+        assert complete["total"] == 1
 
     asyncio.run(run())

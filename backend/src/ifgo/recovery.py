@@ -38,6 +38,7 @@ class Checkpoint(BaseModel):
     version: Literal[1]
     saved_at: AwareDatetime
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    teaching: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     cfg: GameConfig
     moves: list[tuple[int, int | None, FiniteFloat]]
     turn: int
@@ -96,6 +97,7 @@ class Checkpoint(BaseModel):
             saved_at=datetime.now(UTC),
             id=game.id,
             cfg=game.cfg,
+            teaching=game.teaching,
             moves=[(m.color, m.point, m.clock_left) for m in game.moves],
             turn=game.to_play,
             clocks=(clock(BLACK), clock(WHITE)),
@@ -119,6 +121,7 @@ class Checkpoint(BaseModel):
         c = self.cfg
         if (
             c.takeover
+            or (self.teaching and (c.mode != "ai" or c.time.main_seconds != 0))
             or c.review_source
             or c.mode not in ("ai", "pvp")
             or c.size not in settings.BOARD_SIZES
@@ -166,6 +169,7 @@ class Checkpoint(BaseModel):
         self._validate_config()
         self._validate_turn()
         game = GameSession(self.cfg)
+        game.teaching = self.teaching
         game.id = self.id
         game.seed_moves([(c, p) for c, p, _ in self.moves])
         for m, (_, _, remaining) in zip(game.moves, self.moves, strict=True):

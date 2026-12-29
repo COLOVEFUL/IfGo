@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import UiButton from "../../ui/UiButton.vue";
 import { useViewActions } from "../../ui/useViewActions";
-import { nextTick, onBeforeUnmount, ref, watchPostEffect } from "vue";
+import { suggestion } from "./advice";
+import { computed, nextTick, onBeforeUnmount, ref, watchPostEffect } from "vue";
 import { t } from "../../i18n";
 import { paintFace } from "../../board-art";
 import { kit } from "../../kit";
@@ -11,6 +12,12 @@ const props = defineProps<NewGameOptions>();
 const actions = useViewActions({ cancel: props.cancel, download: props.download });
 const { sel, busy, ranks, missing, details, blocked, small, repeat, chooseStyle, submit, dispose } =
   useNewGame(props);
+const advice = computed(() => {
+  if (props.mode !== "ai") return;
+  const available = ranks.value.filter(x=>!x.disabled && (sel.style!=="human" || props.es.human_sl.installed || x.id==="max"));
+  const result = suggestion(sel.size, sel.style, available.map(x=>x.id),props.es.engine?.model ?? "");
+  if (result) return { ...result, name:available.find(x=>x.id === result.id)!.label };
+});
 onBeforeUnmount(dispose);
 const preview = ref<HTMLCanvasElement>();
 const cancelButton = ref<InstanceType<typeof UiButton>>();
@@ -104,6 +111,12 @@ async function startGame() {
                 {{ x.label }}
               </option>
             </select>
+            <div v-if="advice" id="opponent-advice" class="opponent-feedback">
+              {{ t("advice.next",{feedback:t(`advice.${advice.verdict}`),rank:advice.name}) }}
+              <small v-if="advice.changed">{{ t("advice.changed") }}</small>
+              <UiButton id="apply-advice" :disabled="busy || sel.diff===advice.id"
+                @click="sel.diff=advice.id">{{ t(sel.diff===advice.id ? "advice.selected" : "advice.use") }}</UiButton>
+            </div>
             <details class="model-details">
               <summary>{{ t("ng.details") }}</summary>
               <p class="strength-note" id="difficulty-note">
@@ -143,11 +156,17 @@ async function startGame() {
               :key="x.id"
               :data-v="x.id"
               :pressed="x.id === sel.time"
-              @click="sel.time = x.id"
+              @click="sel.time = x.id; sel.teaching = false"
             >
               {{ x.label || t("time.free_label") }}<span class="note">{{ t(x.noteKey) }}</span>
             </UiButton>
           </div>
+        </div>
+        <div class="form-item" v-if="mode==='ai'">
+          <label class="teach-check">
+            <input id="teach-on" type="checkbox" v-model="sel.teaching" @change="sel.teaching && (sel.time='free')" />
+            {{ t("teach.start") }}
+          </label>
         </div>
         <div class="form-item">
           <label>{{ t("ng.komi") }}</label>
