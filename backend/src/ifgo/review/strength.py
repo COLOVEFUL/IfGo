@@ -22,6 +22,7 @@ from ifgo.records.source import (
     _record_path,
     published_analysis,
 )
+from ifgo.review import strength_cache
 from ifgo.review.profile import estimate, log_probability, schedule, selections
 from ifgo.review.scale import (
     COLORS,
@@ -240,16 +241,19 @@ class StrengthJobs:
         self.recent: OrderedDict[str, dict] = OrderedDict()
         self.closed = False
 
-    def _remember(self, job):
-        if self.active is not job:
-            return
-        snap = job.snapshot
-        self.active = None
+    def _cache(self, snap):
         self.recent[snap["file"]] = snap
         self.recent.move_to_end(snap["file"])
         if len(self.recent) > 16:
             _, expired = self.recent.popitem(last=False)
             self.host.notify(progress_event(expired, invalidated=True))
+
+    def _remember(self, job):
+        if self.active is not job:
+            return
+        snap = job.snapshot
+        self.active = None
+        self._cache(snap)
 
     async def _cancel(self, job):
         job.finish("cancelled")
@@ -271,6 +275,11 @@ class StrengthJobs:
                 self.recent.clear()
             else:
                 self.recent.pop(file, None)
+                try:
+                    path = _record_path(file)
+                except IfGoError:
+                    return
+                await asyncio.to_thread(strength_cache.discard, path)
 
     async def shutdown(self):
         self.closed = True
@@ -301,6 +310,11 @@ class StrengthJobs:
             engine = self.host.engine.engine
             stamp = model_stamp(engine) if engine else None
             base = await asyncio.to_thread(initial, source, engine)
+            saved = (
+                await asyncio.to_thread(strength_cache.restore, source.path, base)
+                if key not in self.recent
+                else None
+            )
             await asyncio.to_thread(source.verify)
             self._check_review(key)
             if self.host.engine.engine is not engine:
@@ -308,7 +322,11 @@ class StrengthJobs:
             current = self.active
             live = current if current and current.snapshot["file"] == key else None
             snap = live.snapshot if live else self.recent.get(key)
+            if not snap and saved:
+                snap = saved
+                self._cache(saved)
             if snap and snap["basis"] != base["basis"]:
+                strength_cache.discard(source.path)
                 cancelled = await self._drop_outdated(key, snap, live)
                 if req and req.action == "cancel":
                     return await self._cancel_target(req, None, cancelled)
@@ -431,6 +449,8 @@ class StrengthJobs:
             results = await self._measure(job, source, engine)
             await self._check_final(job, source, engine)
             job.finish("done", results)
+            if not strength_cache.publish(source.path, job.snapshot):
+                job.snapshot["memory_only"] = True
         except IfGoError as exc:
             if self.active is job:
                 job.finish("error", error=payload_of(exc))

@@ -67,6 +67,7 @@ from ifgo.wire.game import (
     TrialSummary,
     UndoReply,
 )
+from ifgo.wire.growth import GrowthBook, GrowthChange, GrowthEntry
 from ifgo.wire.review import (
     Catalog,
     DoneEvent,
@@ -78,6 +79,7 @@ from ifgo.wire.review import (
     HintFrame,
     HintMove,
     HintPosition,
+    HumanComparison,
     Idle,
     JobReply,
     Opening,
@@ -141,9 +143,13 @@ __all__ = [
     "FoxSide",
     "GameReply",
     "GameState",
+    "GrowthBook",
+    "GrowthChange",
+    "GrowthEntry",
     "HintFrame",
     "HintMove",
     "HintPosition",
+    "HumanComparison",
     "HumanModel",
     "Idle",
     "JobReply",

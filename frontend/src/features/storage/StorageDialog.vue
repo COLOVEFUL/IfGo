@@ -8,8 +8,8 @@ import UiButton from "../../ui/UiButton.vue";
 import { exportPreferences, validatePreferences, replacePreferences, type Preferences } from "./preferences";
 
 type Usage = components["schemas"]["Usage"];
-type Category = "analysis" | "partial";
-const kinds = ["records","analysis","partial","study","models"] as const;
+type Category = "analysis" | "partial" | "strength";
+const kinds = ["records","analysis","partial","strength","study","models"] as const;
 const file = ref<HTMLInputElement>();
 const usage = shallowRef<Usage>();
 const reading = ref(false);
@@ -113,7 +113,7 @@ function apply() {
         <div class="storage-actions">
           <b>{{t(`space.${k}`)}}</b>
           <span>{{ t("space.summary",{n:usage[k].count ?? 0, size:format(usage[k].size ?? 0)}) }}</span>
-          <UiButton v-if="(k==='analysis'||k==='partial') && usage[k].removable"
+          <UiButton v-if="(k==='analysis'||k==='partial'||k==='strength') && usage[k].removable"
             :id="'clear-'+k" :disabled="reading" @click="clearDraft(); pending=k">{{t("space.clear")}}</UiButton>
         </div>
         <template v-if="pending && pending===k">

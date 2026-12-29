@@ -15,6 +15,7 @@ from ifgo import contracts as wire
 from ifgo.errors import err_detail
 from ifgo.inputs import (
     GameAction,
+    HintReceipt,
     NewGameReq,
     RestoreTrialReq,
     SwitchReq,
@@ -116,6 +117,13 @@ async def request_score(req: VersionedAction) -> dict:
 )
 async def resign(req: VersionedResign) -> dict:
     return await run_command(current_state().sessions.resign, req)
+
+
+@router.post(
+    "/api/game/assisted", response_model=wire.Ack, dependencies=[Depends(revision_required)]
+)
+async def received_hint(req: HintReceipt) -> dict:
+    return await run_command(current_state().sessions.received_hint, req)
 
 
 @router.post(

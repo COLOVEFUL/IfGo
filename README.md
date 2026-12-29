@@ -126,7 +126,7 @@ on your own machine, no account, no network required after setup.
   several minutes or over 10 minutes on CPU. Closing the report keeps it running.
   The Strength button shows progress and completion. Confirming cancellation stops the current
   job for all tabs. An earlier completed side survives cancellation of the other side.
-  Restarting the service clears temporary estimates.
+  A restart restores only completed estimates that still match their inputs.
 - **Review this game** opens the saved record after a regular game. Select Black, White or both.
   New local AI games default to the human side. As analysis progresses, IfGo selects up to
   three mistakes by severity. Both the shortlist and **All key moves** follow the original
@@ -146,7 +146,10 @@ on your own machine, no account, no network required after setup.
 - **Study → Last seven days** compares the first graded, unaided attempt per local date on the active edition. Revealing first excludes that date. Inspect losses and retry without seeing answers.
 - **Teaching games** opt into untimed AI play. A loss of 5 points or 15 win-rate percentage points from the top move pauses before the reply. Retry or keep your move. Resuming rechecks the position.
 - **Move explanations and sharing** become available after answering. Inspect estimates, contact and captures by step. Review or practice can export a local PNG. Questions and lines are optional. The position may remain identifiable.
-- **Strength report → Quick estimate** gives a historical Fox reference from the first 120 moves of an even 19×19 game. It runs locally without engine analysis. Kyu estimates are particularly uncertain. See [validation](docs/engineering/fox-reference.md).
+- **Strength report → Quick estimate** gives a historical Fox reference from the first 120 moves of an even 19×19 game. It runs locally without engine analysis. The updated historical calibration uses local patterns and reply distances. On the same 2,391 held-out games the mean absolute prediction error fell from 2.40 to 1.71 ranks. The median range still spans six ranks. See [validation](docs/engineering/fox-reference.md).
+- **Reusable estimates and game context** · Completed Human SL results survive restart. They require the same record, analysis, weights and sampling settings, and can be cleared in local data. New local records mark teaching and displayed recommendations. Recent games suggests a category you can correct. Teaching takes priority over hints. Imported records receive no trusted local tags.
+- **Growth history** · Save eligible selections after comparing recent games. Follow mean loss over time within each group. Your percentile compares unrounded losses against 5–20 earlier games, excluding same-day games and counting only strict wins. With five eligible games and a recurring issue in two or more, inspect the evidence or practice up to ten recent mistakes without changing your study schedule. Clearing history keeps game files. Backups include references, not analysis caches. After restoring, analyze and add changed games again.
+- **Human alternatives** · After revealing a move from a fully analyzed game, compare a reference Human SL profile with one two steps higher, capped at 9D. Locate a legal alternative on the board and check its gain or loss against the actual move at the original analysis budget.
 - **Try again** in place on an independent board before the move. Play, pass or reveal the comparison.
   The markers show the played move, your choice and the top pick. Choose **Compare lines**
   to step through the two AI continuations together. Both lines advance only as far as the
@@ -506,7 +509,7 @@ Update the frontend and backend together. Hint reports include
 after a pass, or `null` when unavailable. Each review position's `best` includes
 the pick's coordinates, win rate and lead. A pass has a `null` point.
 
-REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|lesson|dead-stones|confirm-score` ·
+REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|assisted|lesson|dead-stones|confirm-score` ·
 `GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` · `POST /api/review/spar` · `GET /api/review/quick-strength` · `GET|POST /api/review/strength` ·
 `GET /api/review/hint` · `GET /api/game/hint/stream` · `GET /api/review/hint/stream?file&moves&record_version` (NDJSON) · `POST /api/hint/variation` (NDJSON) · `POST /api/review/takeover` ·
 `GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit` ·

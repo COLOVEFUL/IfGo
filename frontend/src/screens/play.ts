@@ -315,6 +315,19 @@ function acceptEngine(identity?: string | null): void {
   displayedEngine = identity;
 }
 
+const reporting = new Set<string>();
+function markAssisted(game:GameState) {
+  const revision=session?.revision;
+  if (!revision || game.assisted || game.takeover) return;
+  // 上一手回执未到不应拦住新局面，旧消息仍由服务端拒绝。
+  const key=JSON.stringify([game.id,revision,game.position_id]);
+  if (reporting.has(key)) return;
+  reporting.add(key);
+  void command("/api/game/assisted",{revision,position_id:game.position_id})
+    .catch(e=>{if (state?.id===game.id && (!(e instanceof ApiError) || e.code!=="game.stale")) toast(errText(e),true);})
+    .finally(()=>reporting.delete(key));
+}
+
 async function fetchHint(): Promise<void> {
   if (!state || !playModel.hints || !isHumanTurn() || !isScreen("play")) return;
   const key = positionKey();
@@ -350,6 +363,7 @@ async function fetchHint(): Promise<void> {
       hintMoveCount = h.move_count;
       displayedHint = h;
       view.current.panel.update(h);
+      if (h.recommend_pass || h.moves.length) markAssisted(state);
       if (h.ownership?.length === state.size * state.size) {
         ownership = h.ownership;
       }

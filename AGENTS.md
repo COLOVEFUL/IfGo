@@ -1,15 +1,15 @@
 # 如弈 · IfGo
 
-本地围棋程序。后端在 `backend/src/ifgo/`（Python、FastAPI），前端在 `frontend/src/`（Vue 3、TypeScript、Canvas，中英双语）。对弈、推荐、形势判断和复盘共用一个 KataGo analysis 子进程。
+本地围棋程序。后端 `backend/src/ifgo/`（Python、FastAPI），前端 `frontend/src/`（Vue 3、TypeScript、Canvas，中英双语）。对弈、推荐、形势判断和复盘共用一个 KataGo analysis 子进程。
 
-产品名「如弈 · IfGo」，仓库 [COLOVEFUL/IfGo](https://github.com/COLOVEFUL/IfGo)。本机协议 4，页面写入带 `X-IfGo-Build`。旧标识仅用于升级兼容与历史证据，勿误改跨版本目录锁。
+仓库 [COLOVEFUL/IfGo](https://github.com/COLOVEFUL/IfGo)。本机协议 4，页面写入带 `X-IfGo-Build`。旧标识仅用于升级兼容与历史证据，勿误改跨版本目录锁。
 
 ## 操作边界与数据保护
 
 - **重启前先检查并保护未完棋局。** 每个服务最多一盘活动棋，返回菜单不会停表或暂停 AI。`dev.bat` 先校验 Node，再请求同协议源码服务保存退出并重建前端。端口冲突或存盘失败时停止调试启动。
 - 测试开局、接管、终局、恢复或大棋谱库时，**用独立实例和临时棋谱目录**。确认前端连到测试端口，避免写入用户的 `records/`。
 - `start.bat` 复用须同构建与协议，发行版另核对棋谱根。发行包数据在 `%LOCALAPPDATA%\IfGo`，开发环境仍用仓库目录。后端改动需重启，静态页面改动需重新构建。用 `python -m ifgo` 绑定本机退出操作。Windows 上 uvicorn 用单进程，禁用 `--reload` 和 `--workers`，以支持异步子进程。
-- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 限本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护 `.record-views.json`、`.notes-*.json` 和 `study.sqlite3`，不按索引清理。
+- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 限本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护 `.growth-v1.json`、`.record-views.json`、`.notes-*.json` 和 `study.sqlite3`，不按索引清理。
 - 引擎、模型、`choice.json`、`KataGoData/` 不入库。`package.bat --standalone` 含运行时、桌面与可选更新。
 
 ## OpenSpec 与交付
@@ -34,7 +34,7 @@
 
 | 涉及任务 | 规格 |
 | --- | --- |
-| 开局、主动教学、悔棋、路数、棋盘、菜单 | [对局](openspec/specs/game-session/spec.md) |
+| 开局、教学、悔棋、棋盘、菜单 | [对局](openspec/specs/game-session/spec.md) |
 | 棋桌、棋具、棋盘缩放、开局预设、键盘与布局 | [界面](openspec/specs/interface-navigation/spec.md) |
 | 未完局保护、保存暂离、恢复文件、版本冲突、退出保存 | [恢复与保护](openspec/specs/game-recovery/spec.md) |
 | 提子、自杀、超级劫、合法性试探 | [棋规](openspec/specs/go-rules/spec.md) |
@@ -42,8 +42,8 @@
 | 双停、死活改判、计分、恢复与确认 | [点目](openspec/specs/scoring/spec.md) |
 | SGF、筛选、摆子、书签与笔记 | [棋谱](openspec/specs/game-records/spec.md) |
 | 原谱回放、游标、整谱分析、曲线与缓存 | [复盘](openspec/specs/game-review/spec.md) |
-| 棋力、野狐快估与个人近况 | [棋力报告](openspec/specs/review-strength/spec.md) |
-| 选题、重下、再战、对照、解说与分享 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
+| 棋力缓存、野狐快估、成长与组题 | [棋力报告](openspec/specs/review-strength/spec.md) |
+| 选题、重下、再战、对照、替代手、解说与分享 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
 | 空间统计、清理和偏好迁移 | [本地数据](openspec/specs/local-data/spec.md) |
 | 收藏、复练、历史、周报与迁移 | [复练](openspec/specs/spaced-study/spec.md) |
 | 棋盘点击接管、试下悔棋与返回原谱 | [试下](openspec/specs/trial-play/spec.md) |
@@ -79,9 +79,9 @@
 
 ## 核心约束与排错入口
 
-- [对局状态](docs/engineering/game-state.md)　`main.create_app` 注入实例资源，`application.AppState` 聚合资源，`sessions.SessionCoordinator` 独占活动棋与版本。`api/` 只转接命令，对局写请求含 `/api/game/lesson` 须带 `revision`。`game.py` 和 `rules.py` 不导入框架、存储或引擎。换局先核对 `session.revision`、校验目标并保存，再取消旧 AI。禁止回落到旧服务换局。异步回复核对会话与回合，点目还须处于 `scoring`。
+- [对局状态](docs/engineering/game-state.md)　`main.create_app` 注入实例资源，`application.AppState` 聚合资源，`sessions.SessionCoordinator` 独占活动棋与版本。`api/` 只转接命令，对局写入含 `/api/game/assisted` 须带 `revision`。`game.py` 和 `rules.py` 不导入框架、存储或引擎。换局先核对 `session.revision`、校验目标并保存，再取消旧 AI。禁止回落到旧服务换局。异步回复核对会话与回合，点目还须处于 `scoring`。
 - [恢复与并发](docs/engineering/game-state.md#恢复与并发)　正式棋仅存一份恢复记录，重启后保持暂停。最近两盘试下独立保存，不覆盖正式棋、不写 SGF。`/api/game/resume` 用于退出点目，回到棋局画面不能调用它。
-- [棋谱与复盘](docs/engineering/record-compatibility.md)　普通新局限 9、13、19 路，棋谱与接管支持 2–19 路。接管核对原谱版本与手数，同名换谱从第 0 手打开。预览只读。[终局存谱](docs/engineering/record-compatibility.md#库内文件与导入)待处理时禁止交接，重试不能重复存谱。
+- [棋谱与复盘](docs/engineering/record-compatibility.md)　新局限 9、13、19 路，读谱与接管支持 2–19 路。接管核对原谱版本与手数，同名换谱从第 0 手打开。预览只读。[终局存谱](docs/engineering/record-compatibility.md#库内文件与导入)待处理时禁止交接，重试不能重复存谱。
 - **棋规与坐标**　`game.py` 管轮次、时钟和点目，`rules.py` 按盘面及下一行棋方判超级劫。左上为 0 点，与停着分开。`point = y * size + x`，y 向下递增。KataGo 列跳 I、行从底部数，SGF 不跳字母。
 - [AI 分析](docs/engineering/ai-analysis.md)　`analyze`、`pick_move` 显式传实际 `size`、`komi`。`reportAnalysisWinratesAs=BLACK`，胜率、目差、归属和整谱曲线固定黑方视角，仅展示和评价按落子方换算。对局缓存区分完整着法前缀，趋势与评级只用已接纳的报告。复盘快搜、推荐流、变化图携带详情的 `record_version`，逐批核对版本、前缀和轮次。对局查询用 `position_id` 核对完整前缀。整谱续算和练习补评核对 `fingerprint`，重下、推演（含自选线）与棋力区间另核对 `basis`。
 - [引擎运行与发行](docs/engineering/katago-runtime.md)　读取超长 JSON 行保留 `limit=2**22`。单次查询用 `auto_timeout`。`analysis_queue.py` 管两槽准入和短查询共享，排队失败不重启。诊断临时开启，仅记录匿名耗时。回落不改偏好，切换后清理过期分析并复查 AI 回合。升级同步校验值、双语说明、许可和打包白名单。

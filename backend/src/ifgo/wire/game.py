@@ -111,6 +111,7 @@ class Lesson(Wire):
 
 class GameState(Wire):
     teaching: bool = False
+    assisted: bool = False
     lesson: Lesson | None = None
     position_id: str = Field(min_length=1)
     id: str = Field(min_length=1)

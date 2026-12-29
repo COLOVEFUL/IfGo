@@ -171,7 +171,7 @@ const label = computed(() => {
       <DuePractice v-if="isScreen('menu') && !model.library"
         @start="isScreen('menu') && !model.library && showDialog(StudyDialog, { model, actions, batch: true })" />
       <div id="home-recent">
-        <Records v-if="model.recent" :result="model.recent" :page="0" recent :actions="actions" />
+        <Records :desk="model" v-if="model.recent" :result="model.recent" :page="0" recent :actions="actions" />
         <button v-else-if="game?.saved_file" @click="actions.saved(game.saved_file)">
           {{ t("menu.vs", game.names) }} · {{ t("practice.review") }}
         </button>
@@ -184,7 +184,7 @@ const label = computed(() => {
     <div class="panel menu-panel" id="menu-panel">
       <template v-if="model.library">
         <div v-if="model.error" class="sec" role="alert">{{ model.error }}</div>
-        <Records :result="model.catalog ?? noRows" :pending="!model.catalog" :failed="!!model.error" :page="model.page" :actions="libraryActions" />
+        <Records :desk="model" :result="model.catalog ?? noRows" :pending="!model.catalog" :failed="!!model.error" :page="model.page" :actions="libraryActions" />
       </template>
       <EnginePanel v-else-if="model.status" :model="model" :actions="actions" :st="model.status" />
     </div>

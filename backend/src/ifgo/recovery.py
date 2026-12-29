@@ -38,6 +38,7 @@ class Checkpoint(BaseModel):
     version: Literal[1]
     saved_at: AwareDatetime
     id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    assisted: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     teaching: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     cfg: GameConfig
     moves: list[tuple[int, int | None, FiniteFloat]]
@@ -98,6 +99,7 @@ class Checkpoint(BaseModel):
             id=game.id,
             cfg=game.cfg,
             teaching=game.teaching,
+            assisted=game.assisted,
             moves=[(m.color, m.point, m.clock_left) for m in game.moves],
             turn=game.to_play,
             clocks=(clock(BLACK), clock(WHITE)),
@@ -170,6 +172,7 @@ class Checkpoint(BaseModel):
         self._validate_turn()
         game = GameSession(self.cfg)
         game.teaching = self.teaching
+        game.assisted = self.assisted
         game.id = self.id
         game.seed_moves([(c, p) for c, p, _ in self.moves])
         for m, (_, _, remaining) in zip(game.moves, self.moves, strict=True):

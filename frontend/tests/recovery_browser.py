@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from playwright.sync_api import expect, sync_playwright
 from strength_browser import strength_report
 from v02_browser import filters, fox_fast
+from growth_browser import history as growth_history, receipt
 from feedback_browser import collection_updates, move_feedback, score_after_due, study_clock, study_schedule
 
 FRONTEND = Path(__file__).resolve().parents[1]
@@ -1764,13 +1765,31 @@ def study_library(ctx, url, folder):
     cache.write_text(json.dumps(data))
     ctx.request.get(url+"/api/records?refresh=true&meta=true")
     p=ctx.new_page()
+    p.add_init_script('''const Socket=window.WebSocket;window.WebSocket=class extends Socket{
+        constructor(...args){super(...args);window.ifgoSocket=this;}
+    }''')
     p.route("**/api/review/analyze",lambda r:r.fulfill(json={"kind":"idle","status":"paused"}))
     menu(p,url)
     p.click("#card-records")
     p.click('[data-f="study-case.sgf"]')
     p.click('.key-list [data-n="1"]')
     expect(p.locator("#study-collect")).to_have_count(0)
+    expect(p.locator(".human-play")).to_have_count(0)
     p.click("#practice-reveal")
+    p.click(".human-play summary")
+    p.route("**/api/review/alternative",lambda r:r.fulfill(json={
+       "reference":"10k","higher":"1k","candidate":{"lower_rate":.025,"higher_rate":.15,
+       "move":{"point":1,"color":1,"captured":[]},"estimate":{"winrate_black":.48,"score_lead_black":-2.0}}}))
+    p.click("#human-query")
+    expect(p.locator("#human-pick")).to_contain_text("B9")
+    expect(p.locator(".human-play strong")).to_contain_text("-2.0")
+    p.click("#human-preview")
+    expect(p.locator("#human-preview")).to_have_attribute("aria-pressed","true")
+    p.evaluate('''async()=>{const {engine}=await (await fetch('/api/state')).json();
+      window.ifgoSocket.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({type:"engine_restarted",engine})}));}''')
+    expect(p.locator(".human-play [role=alert]")).to_contain_text("已失效")
+    p.select_option("#human-base","8d")
+    expect(p.locator("#human-pick")).to_have_count(0)
     p.click("#study-collect")
     expect(p.locator("#study-collect")).to_have_text("已收藏 · 棋桌 → 错题复练")
     p.click("#practice-back")
@@ -2142,7 +2161,7 @@ def paired_review(page):
 
 def recent_games(ctx, url, folder):
     record = folder / "recent-set.sgf"
-    record.write_bytes(b"(;SZ[9]KM[7.5]DT[2026-10-31]RU[Chinese]TM[300]OT[30x3];B[dd];W[ee];B[ab];W[ff])")
+    record.write_bytes(b"(;SZ[9]KM[7.5]CP[IfGo]IGID[0123456789abcdef0123456789abcdef]IGMD[A]DT[2026-10-31]RU[Chinese]TM[300]OT[30x3];B[dd];W[ee];B[ab];W[ff])")
     cache = practice_cache(record, 4, {2: {"point":0,"winrate_black":0.45,"score_lead_black":-3},
         4: {"point":1,"winrate_black":0.3,"score_lead_black":-8}})
     data = json.loads(cache.read_text())
@@ -2158,6 +2177,7 @@ def recent_games(ctx, url, folder):
     selects = p.locator(".recent-report select")
     selects.first.select_option("2")
     selects.nth(1).select_option("human")
+    expect(selects.nth(2)).to_have_value("assisted")
     selects.nth(2).select_option("teaching")
     p.route("**/api/review/snapshot?*", lambda r:r.fulfill(json={"kind":"job","job":{
         "file":record.name,"record_version":data["record_version"],"status":"running",
@@ -3490,7 +3510,9 @@ def main():
                 if "--notebook" in sys.argv:
                     filters(ctx,url,folder)
                     fox_fast(ctx,url,folder)
+                    receipt(ctx,url)
                     notebook_game(ctx, url, folder)
+                    growth_history(ctx,url,folder,practice_cache)
                     assert not errors, errors
                     return
                 brand_and_upgrade(browser, url)

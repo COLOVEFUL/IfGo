@@ -53,7 +53,9 @@ document.addEventListener(
   (event) => {
     const dialog = document.querySelector<HTMLElement>("#overlay.show #dialog");
     if (!dialog || document.querySelector("dialog[open]")) return;
-    if (event.target instanceof HTMLCanvasElement && event.target.hasAttribute("data-dialog-keys") && event.key.startsWith("Arrow")) return;
+    if (event.target instanceof HTMLCanvasElement && event.target.hasAttribute("data-dialog-keys") &&
+        (event.key.startsWith("Arrow") || (event.target.dataset.dialogKeys==="answer" && ["Enter"," "].includes(event.key)))) return;
+    if (event.target instanceof SVGElement && event.target.hasAttribute("data-dialog-keys") && ["Enter"," "].includes(event.key)) return;
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();

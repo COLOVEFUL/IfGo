@@ -26,7 +26,9 @@ from ifgo.records.source import (
     _read_review_analysis,
     _record_key,
 )
+from ifgo.review.alternative import AlternativeReq, compare
 from ifgo.review.jobs import ReviewReq  # noqa: TC001
+from ifgo.review.strength import source_for
 from ifgo.rules import opponent
 from ifgo.transport_errors import map_failures
 from ifgo.variations import variation_stream
@@ -55,6 +57,7 @@ class ReviewAPI:
             self.review_hint
         )
         self.router.post("/practice", response_model=PracticeReply, responses=NDJSON)(self.practice)
+        self.router.post("/alternative", response_model=wire.HumanComparison)(self.alternative)
         self.router.post("/spar", response_model=SparReply)(self.spar)
         self.router.post("/takeover", response_model=wire.GameReply)(takeover)
         self.router.post(
@@ -187,6 +190,24 @@ class ReviewAPI:
         if _read_record(req.file)[2] != version:
             raise HTTPException(409, err_detail("record.stale"))
         return sgf, path, version, data
+
+    @map_failures
+    async def alternative(self, req: AlternativeReq) -> dict:
+        state = self.current()
+        engine = state.engine.engine
+        source = await asyncio.to_thread(
+            source_for, req.file, req.record_version, req.analysis_revision
+        )
+        req = req.model_copy(update={"file": source.file})
+        sgf, _, _, _ = await self._practice_data(req)
+        try:
+            result = await compare(state, engine, req, sgf)
+        except EngineError as exc:
+            raise HTTPException(503, err_detail(exc.code, exc.params)) from exc
+        await asyncio.to_thread(source.verify)
+        if not engine or not state.engine.is_current(engine):
+            raise HTTPException(409, err_detail("practice.unavailable"))
+        return result
 
     @map_failures
     async def spar(self, req: SparReq) -> dict:

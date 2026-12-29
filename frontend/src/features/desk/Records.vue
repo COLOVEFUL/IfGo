@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UiButton from "../../ui/UiButton.vue";
 import { chooseRecord, choices } from "./recentChoices";
+import GrowthDialog from "../growth/GrowthDialog.vue";
 import RecentDialog from "./RecentDialog.vue";
 import { showDialog } from "../../ui/dialog";
 import LibraryFilters from "./LibraryFilters.vue";
@@ -10,10 +11,10 @@ import { useViewActions } from "../../ui/useViewActions";
 import { computed, onBeforeUpdate, onUpdated } from "vue";
 import { t } from "../../i18n";
 import Icon from "../../ui/Icon.vue";
-import type { CatalogView, DeskActions } from "../../screens/menu";
+import type { CatalogView, DeskActions, DeskModel } from "../../screens/menu";
 import type { RecordItem } from "../../types";
 
-const props = defineProps<{ recent?: boolean; pending?:boolean; failed?:boolean; result: CatalogView; page: number; actions: DeskActions }>();
+const props = defineProps<{ desk:DeskModel; recent?: boolean; pending?:boolean; failed?:boolean; result: CatalogView; page: number; actions: DeskActions }>();
 const actions = useViewActions(props.actions);
 const pages = computed(() => Math.max(1, Math.ceil(props.result.total / props.actions.pageSize)));
 // 浏览器在排序时可能对移动的原节点触发失焦。仅在同一按钮还在且焦点退回 body 时恢复。
@@ -91,7 +92,8 @@ function info(row: RecordItem) {
   <div v-else class="sec">
     <div class="records-header">
       <h3>{{ t("rec.title") }}</h3>
-      <UiButton id="lib-compare" @click="showDialog(RecentDialog)">{{ t("recent.title") }} · {{ choices.size }}</UiButton>
+      <UiButton id="lib-compare" @click="showDialog(RecentDialog,{desk,resume:actions.resume})">{{ t("recent.title") }} · {{ choices.size }}</UiButton>
+      <UiButton id="lib-growth" @click="showDialog(GrowthDialog,{desk,resume:actions.resume})">{{ t("growth.title") }}</UiButton>
       <UiButton id="lib-home" @click="actions.home">{{ t("menu.home") }}</UiButton>
       <UiButton id="lib-rescan" :disabled="result.scanning" @click="actions.page(0, true)">
         {{ t("library.rescan") }}

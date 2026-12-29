@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from ifgo.inputs import (
         DeadStonesReq,
         GameAction,
+        HintReceipt,
         MoveReq,
         NewGameReq,
         ResignReq,
@@ -234,6 +235,24 @@ class SessionCoordinator:
         game = GameSession(cfg)
         game.teaching = req.teaching
         return await self.switch(req, game)
+
+    async def received_hint(self, req: HintReceipt) -> dict:
+        self.check(req.revision, required=True)
+        game = self.game
+        if (
+            not game
+            or game.cfg.takeover
+            or game.status != STATUS_PLAYING
+            or self.needs_move()
+            or game.position_id() != req.position_id
+        ):
+            raise SessionError(409, err_detail("game.stale"))
+        # 只更新本盘曾显示推荐的事实，不改变行棋版本或打断正在深化的推荐。
+        if not game.assisted:
+            game.assisted = True
+            self.save(game)
+            self.state.emit_state()
+        return {"ok": True}
 
     async def accept_lesson(self, req: GameAction) -> dict:
         g = self._game(req, require_revision=True)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BodyOf, RecordDetail, VariationMove } from "../../types";
 import type { KeyMove } from "../../key-moves";
+import HumanPlay from "./HumanPlay.vue";
 import LineInsights from "./LineInsights.vue";
 import ShareButton from "./ShareButton.vue";
 import SparDialog from "./SparDialog.vue";
@@ -31,7 +32,9 @@ const { changed, refresh, readFailed } = useStudyDirectory(life.signal, (directo
 const props = defineProps<{
   spar?: { record:RecordDetail; item:KeyMove; request:BodyOf<"/api/review/practice">; first:VariationMove };
   beforeSpar: () => void;
-  evidence: {moves:VariationMove[];index:number;jump:(i:number)=>void};
+  human?:Omit<BodyOf<"/api/review/alternative">,"reference">;
+  previewHuman:(move?:VariationMove)=>void;
+  evidence: {moves:VariationMove[];index:number;jump:(i:number)=>void;human:boolean};
   record:RecordDetail;
   n:number;
   collect?: () => Promise<Card>;
@@ -67,6 +70,7 @@ async function save() {
     <UiButton data-line="top">{{ t("practice.best_line") }}</UiButton>
   </div>
   <LineInsights :feedback="feedback" :source="source" :line="evidence" :n="n" />
+  <HumanPlay v-if="human" :request="human" :feedback="feedback" :visible="evidence.human" :preview="previewHuman"/>
   <ShareButton id="practice-share" :record="record" :n="n-1" :line="evidence.moves" />
   <UiButton id="spar-open" v-if="spar" @click="beforeSpar(); sparring=true">{{ t("spar.title") }}</UiButton>
   <SparDialog v-if="spar && sparring" v-bind="spar" @close="sparring=false" />

@@ -76,7 +76,8 @@ def fox_fast(ctx,url,folder):
     p.click("#rv-strength")
     p.click("#quick-strength")
     expect(p.locator(".quick-sides strong")).to_have_count(2)
-    expect(p.locator(".quick-fox")).to_contain_text("55.61%")
+    expect(p.locator(".quick-fox")).to_contain_text("86.03%")
+    expect(p.locator(".quick-fox")).to_contain_text("89.90%")
     p.click("#quick-strength")
     file.write_text("(;SZ[13];B[aa])",encoding="utf8")
     with p.expect_response("**/api/review/quick-strength?*") as request:

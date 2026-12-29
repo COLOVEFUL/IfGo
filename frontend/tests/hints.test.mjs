@@ -941,3 +941,36 @@ test("本地成功储存反馈后另一页面的更新优先",async()=>{
     else delete globalThis.localStorage;
   }
 });
+
+test("个人百分位按日期排除本局和同日、同分不胜、最多二十局",async()=>{
+  const {percentile}=await vite.ssrLoadModule("/src/features/growth/patterns.ts");
+  const games=Array.from({length:24},(_,i)=>({record:{date:"2026-11-"+String(i+1).padStart(2,"0"),file:String(i)},loss:i%2?2:1}));
+  assert.equal(percentile(games,games[4]),undefined);
+  assert.equal(percentile(games,games[5]).better,0);
+  const focus={...games[23],loss:1};
+  const out=percentile([...games,focus],focus);
+  assert.equal(out.n,20);
+  assert.equal(out.percent,50);
+  assert.equal(out.earlier[0].record.file,"22");
+  assert.equal(out.earlier[19].record.file,"3");
+  assert.equal(percentile(games.map(g=>({...g,loss:(.1+.2)/2})),{...focus,loss:.15}).better,0);
+  assert.equal(percentile(games.map(g=>({...g,loss:.15000001})),{...focus,loss:.15}).percent,100);
+});
+
+test("专项诊断按本人问题手号分段，首尾阈值为一目",async()=>{
+  const {diagnose}=await vite.ssrLoadModule("/src/features/growth/patterns.ts");
+  const rows=Array.from({length:5},(_,i)=>{
+    const record={file:"e"+i,record_version:"v",size:19,
+      moves:Array.from({length:122},(_,n)=>({point:n,color:1+n%2}))};
+    record.analysis={file:record.file,record_version:"v",model:"m",backend:"eigen",visits:160,pick_version:2,
+      perspective:"black",fingerprint:"f",positions:Array.from({length:123},(_,n)=>({n,
+        winrate_black:.5,score_lead_black:0,best:{point:300,winrate_black:.5,
+          score_lead_black:i<2 && [59,65,121].includes(n)?-4:0}}))};
+    return {record,side:2,windows:[.5,1.5]};
+  });
+  assert.deepEqual(diagnose(rows.slice(0,4)),[]);
+  assert.deepEqual(diagnose(rows).filter(g=>g.key!=="closing").map(g=>g.cases[0].move.n),[60,66,122]);
+  assert.equal(diagnose(rows).find(g=>g.key==="closing").cases.length,2);
+  rows[0].windows=[.5,1.499];
+  assert.equal(diagnose(rows).some(g=>g.key==="closing"),false);
+});

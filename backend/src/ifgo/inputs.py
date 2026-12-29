@@ -58,6 +58,10 @@ class VersionedAction(BaseModel):
     revision: str = Field(min_length=1)
 
 
+class HintReceipt(VersionedAction):
+    position_id: str = Field(min_length=1)
+
+
 class VersionedMove(VersionedAction):
     point: int
 

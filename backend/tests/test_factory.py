@@ -495,3 +495,32 @@ def test_teaching_pauses_retries_and_continues_once(tmp_path):
             assert mgr.pick_move.await_count == 1
 
     asyncio.run(scenario())
+
+
+def test_hint_context_follows_local_game(tmp_path):
+    async def run():
+        app = main.create_app(records=tmp_path, engine=engine())
+        async with running(app):
+            await call(app, "game/new", {"size": 9, "time_preset": "free"})
+            owner = app.state.ifgo.sessions
+            receipt = {"position_id": owner.game.position_id(), "revision": owner.revision}
+            await call(app, "game/assisted", receipt | {"position_id": "x"}, 409)
+            assert not owner.game.assisted
+            await call(app, "game/assisted", receipt)
+            assert owner.game.assisted
+            assert owner.revision == receipt["revision"]
+            await call(app, "game/suspend", {"revision": owner.revision})
+            await call(app, "game/restore", {"revision": owner.revision})
+            assert owner.game.assisted
+            await call(app, "game/assisted", receipt, 409)
+            await call(app, "game/resign", {"revision": owner.revision, "color": 1})
+            file = next(tmp_path.rglob("*.sgf"))
+            assert "IGMD[A]" in file.read_text(encoding="utf8")
+            key = file.relative_to(tmp_path).as_posix()
+            assert (await call(app, "records/" + key))["local_context"] == "A"
+            imported = tmp_path / "imported" / "same.sgf"
+            imported.parent.mkdir(exist_ok=True)
+            imported.write_bytes(file.read_bytes())
+            assert (await call(app, "records/imported/same.sgf"))["local_context"] is None
+
+    asyncio.run(run())

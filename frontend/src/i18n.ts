@@ -77,6 +77,8 @@ const ERR_KEY: Record<string, MsgKey> = {
   "record.cursor_failed":"err.cursor_failed",
   "app.exiting": "exit.busy",
   "game.conflict": "err.game_conflict",
+  "growth.stale":"growth.stale",
+  "growth.storage":"growth.storage",
   "notes.storage": "notes.storage",
   "notes.stale": "notes.stale",
   "notes.empty": "notes.empty",

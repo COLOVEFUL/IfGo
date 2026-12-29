@@ -301,9 +301,10 @@ export class Practice {
       }
     };
     const evidence = shallowReactive({
-      moves: [] as VariationMove[], index:0, jump:(_i:number)=>{},
+      moves: [] as VariationMove[], index:0, jump:(_i:number)=>{}, human:false,
     });
     const restoreCompare = () => {
+      evidence.human=false;
       evidence.moves=[];
       this.cancel?.abort();
       this.cancel = undefined;
@@ -317,6 +318,7 @@ export class Practice {
     const showLine = async (line: Line | "mine", mine?: number | null) => {
       if (dialog.querySelector(`[data-line="${line}"][aria-pressed="true"]`)) return restoreCompare();
       const signal = start();
+      evidence.human=false;
       evidence.moves=[];
       const steps = el("steps");
       stepBy = undefined;
@@ -410,6 +412,15 @@ export class Practice {
       renderView(
         h(PracticeAnswer, {
           evidence, record, n:item.n,
+          human:record.analysis_revision && data.fingerprint ? {...request,point:item.point,
+            analysis_revision:record.analysis_revision,model:data.model!,backend:data.backend!,visits:data.visits!}:undefined,
+          previewHuman:(move?:VariationMove)=>{
+            restoreCompare();
+            if(move){
+              board.setVariation([move],t("human.mark"));
+              evidence.human=true;
+            }
+          },
           beforeSpar: restoreCompare,
           spar: mine ? { record, item, request: { ...request, point: mine.move.point }, first: mine.move } : undefined,
           collect: data.fingerprint ? () => command("/api/study/exercises", {

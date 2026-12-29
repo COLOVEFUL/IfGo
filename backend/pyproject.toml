@@ -1,6 +1,6 @@
 [project]
 name = "ifgo-backend"
-version = "0.2.0"
+version = "0.3.0"
 description = "如弈 · IfGo —— 本地围棋对弈（KataGo AI / 复盘 / 形势判断）后端"
 requires-python = ">=3.11"
 dependencies = [

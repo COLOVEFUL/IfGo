@@ -2,8 +2,9 @@
 
 from ifgo.errors import OperationError
 from ifgo.records.source import _load_record, _read_record, _record_key, human_side
-from ifgo.review.fox_coefficients import CALIBRATION
-from ifgo.review.fox_pattern import WINDOW, bounds, features, predict
+from ifgo.review.fox_pattern import WINDOW
+from ifgo.review.fox_shapes import design, interval, score
+from ifgo.review.fox_table import INTERVALS, OFFSET, WEIGHTS
 from ifgo.rules import BLACK, WHITE
 from ifgo.wire.review import FoxReference, FoxSide
 
@@ -29,9 +30,8 @@ def evaluate(game, key):
                 FoxSide(color=side, status="unsupported" if special else "short", moves=0)
             )
         else:
-            row = features([p for _, p in opening], side)
-            score = predict(row, CALIBRATION["weights"])
-            lower, upper = bounds(score, CALIBRATION["radius"])
+            row = design([p for _, p in opening], side)
+            lower, upper = interval(score(row, WEIGHTS, OFFSET), INTERVALS)
             results.append(
                 FoxSide(
                     color=side,

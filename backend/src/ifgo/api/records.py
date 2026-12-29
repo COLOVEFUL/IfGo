@@ -12,6 +12,7 @@ from fastapi import (
     APIRouter,
     HTTPException,
     Request,
+    Response,
 )
 
 from ifgo import contracts as wire
@@ -22,7 +23,7 @@ from ifgo.inputs import (
 )
 from ifgo.library import library_index
 from ifgo.record_import import EXTENSIONS, import_text
-from ifgo.records import notes
+from ifgo.records import growth, notes
 from ifgo.records.filters import matching
 from ifgo.records.source import _load_record, _record_key, human_side, published_analysis
 from ifgo.review.fox import reference
@@ -176,6 +177,9 @@ async def record_detail(file_path: str) -> dict:
         "file": file_path,
         "record_version": version,
         "player_color": human_side(g, file_path),
+        "local_context": None
+        if file_path.casefold().startswith("imported/")
+        else g.local_context or None,
         "conditions": {
             "stated_komi": g.stated_komi,
             "rule": g.stated_rule,
@@ -231,4 +235,17 @@ async def edit_note(req: EditNote) -> Notebook:
 @router.get("/api/review/quick-strength")
 @map_failures
 async def quick_strength(file: str, record_version: str) -> wire.FoxReference:
-    return await asyncio.to_thread(reference,file,record_version)
+    return await asyncio.to_thread(reference, file, record_version)
+
+
+@router.get("/api/growth")
+@map_failures
+async def growth_book(response: Response) -> wire.GrowthBook:
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(growth.transact, current_state().growth_lock)
+
+
+@router.post("/api/growth")
+@map_failures
+async def change_growth(req: wire.GrowthChange) -> wire.GrowthBook:
+    return await asyncio.to_thread(growth.transact, current_state().growth_lock, req)

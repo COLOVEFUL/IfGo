@@ -8,19 +8,24 @@ import hashlib
 import json
 import re
 import stat
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ifgo import settings
 from ifgo.errors import OperationError
+from ifgo.review.strength_cache import read_snapshot
 from ifgo.review_cache import _parse
 
-SUFFIXES = {"analysis": ".analysis.json", "partial": ".analysis.partial.ndjson"}
+SUFFIXES = {
+    "strength": ".strength.json",
+    "analysis": ".analysis.json",
+    "partial": ".analysis.partial.ndjson",
+}
 
 
 class Measure(BaseModel):
@@ -35,6 +40,7 @@ class Usage(BaseModel):
     models_dir: str
     records: Measure
     analysis: Measure
+    strength: Measure
     partial: Measure
     study: Measure
     models: Measure
@@ -42,7 +48,7 @@ class Usage(BaseModel):
 
 class CleanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    category: Literal["analysis", "partial"]
+    category: Literal["analysis", "partial", "strength"]
     stamp: str = Field(min_length=64, max_length=64)
     confirm: bool
 
@@ -72,6 +78,13 @@ def files(root: Path) -> Iterator[tuple]:
 
 def recognized(root, path, category):
     try:
+        if category == "strength":
+            snap = read_snapshot(path)
+            return bool(
+                snap
+                and path.relative_to(root).as_posix().casefold()
+                == Path(snap["file"]).with_suffix(".strength.json").as_posix().casefold()
+            )
         if category == "partial":
             with path.open("rb") as stream:
                 header = _parse(stream.readline(1024 * 1024))
@@ -124,6 +137,7 @@ def inventory(root: Path):
         models_dir=str(settings.DOWNLOADED_DIR),
         records=Measure(),
         analysis=Measure(),
+        strength=Measure(),
         partial=Measure(),
         study=Measure(),
         models=Measure(),
@@ -194,6 +208,8 @@ async def clear_analysis(app, root, req):
             await task
         raise
     finally:
+        if req.category == "strength":
+            await app.strength.invalidate()
         if req.category == "analysis":
             jobs.recent.clear()
             await app.strength.invalidate()

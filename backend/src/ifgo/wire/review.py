@@ -116,6 +116,17 @@ class PracticeReply(Wire):
     estimate: Estimate | None
 
 
+class HumanCandidate(PracticeReply):
+    lower_rate: Rate
+    higher_rate: Rate
+
+
+class HumanComparison(Wire):
+    reference: Rank
+    higher: Rank
+    candidate: HumanCandidate | None
+
+
 class Pick(Wire):
     point: Count | None
     winrate_black: Rate | None
@@ -254,6 +265,7 @@ class RecordDetail(RecordHeader):
     initial_player: Side
     initial_stones: list[Stone]
     player_color: Side | None
+    local_context: Literal["T", "A", "N", "TA"] | None = None
     takeover_with_move: bool
     moves: list[RecordMove]
     analysis: ReviewAnalysis | None
@@ -343,6 +355,8 @@ class StrengthSide(Wire):
 
 
 class StrengthSnapshot(Wire):
+    from_disk: bool = False
+    memory_only: bool = False
     file: str
     record_version: str
     analysis_revision: str

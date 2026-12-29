@@ -12,15 +12,20 @@ from urllib.parse import urlencode
 import pytest
 from pydantic import ValidationError
 
-from ifgo import main, settings
+from ifgo import backup, main, settings, storage_usage
 from ifgo.analysis_queue import EngineError
+from ifgo.errors import OperationError
+from ifgo.records.growth import transact
 from ifgo.review.fox import evaluate
+from ifgo.review.fox_shapes import design, interval, score
+from ifgo.review.fox_table import INTERVALS, OFFSET, WEIGHTS
 from ifgo.review.jobs import ReviewReq
 from ifgo.review.profile import estimate, log_probability, schedule, select, selections
 from ifgo.review.scale import RANKS, SCALE
 from ifgo.rules import BLACK, WHITE
 from ifgo.sgf import SgfGame, parse_sgf
 from ifgo.wire.events import ws_event
+from ifgo.wire.growth import GrowthBook, GrowthChange
 from ifgo.wire.review import StrengthRequest, StrengthSnapshot
 
 
@@ -299,13 +304,15 @@ def session(tmp_path, monkeypatch):
     return host, engine, corpus(tmp_path)
 
 
-async def request(params, status=200, *, post=False, trusted=True, build=b"source/4"):
+async def request(
+    params, status=200, *, post=False, trusted=True, build=b"source/4", path="/api/review/strength"
+):
     scope = {
         "type": "http",
         "scheme": "http",
         "client": ("127.0.0.1", 9999),
         "method": "POST" if post else "GET",
-        "path": "/api/review/strength",
+        "path": path,
         "headers": [
             (b"host", b"127.0.0.1:9999"),
             (b"content-type", b"application/json"),
@@ -406,9 +413,11 @@ def test_strength_transport_and_full_run(session, tmp_path):
         assert sorted(p.name for p in tmp_path.iterdir()) == [
             "a.analysis.json",
             "a.sgf",
+            "a.strength.json",
             "human.gz",
         ]
         assert main.AppState().strength.recent == {}
+        await check_disk(host, params, start, tmp_path, done, calls=calls)
         await check_missing(start, engine, params)
 
     asyncio.run(run())
@@ -824,3 +833,183 @@ def test_fox_historical_requires_full_window_and_skips_ai():
     assert evaluate(game, "a")[1].status == "unsupported"
     local = parse_sgf(b"(;SZ[19]KM[7.5]CP[IfGo]IGHC[B];B[aa];W[bb])")
     assert evaluate(local, "a.sgf")[1].status == "ai"
+
+
+async def check_disk(host, params, start, tmp_path, done, *, calls):
+    host.strength.recent.clear()
+    restored = await request(params)
+    assert restored["from_disk"]
+    assert restored["sides"] == done["sides"]
+    assert (await request(start, post=True)) == restored
+    assert len(calls) == 896
+    host.strength.recent.clear()
+    cache = tmp_path / "a.strength.json"
+    payload = cache.read_bytes()
+    space = storage_usage.inspect_space(tmp_path)
+    assert space.strength.removable == 1
+    await storage_usage.clear_analysis(
+        host,
+        tmp_path,
+        storage_usage.CleanRequest(category="strength", stamp=space.strength.stamp, confirm=True),
+    )
+    assert not cache.exists()
+    assert (await request(params))["state"] == "idle"
+    cache.write_bytes(payload)
+    host.engine.engine.fingerprint = "e" * 64
+    assert (await request(params))["state"] == "idle"
+    host.engine.engine.fingerprint = "a" * 64
+    cache.write_text("broken")
+    assert (await request(params))["state"] == "idle"
+
+
+def test_growth_archive_and_backup(session, tmp_path):
+    _, _, p = session
+    entry = {
+        "file": p["file"],
+        "version": p["record_version"],
+        "analysis": p["analysis_revision"],
+        "side": 1,
+        "opponent": "human",
+        "rank": "",
+        "mode": "ordinary",
+    }
+
+    async def run():
+        path = "/api/growth"
+        book = await request({}, path=path)
+        assert not book["entries"]
+        data = {"revision": book["revision"], "action": "add", "entries": [entry]}
+        await request(data, 403, path=path, post=True, trusted=False)
+        growth = await request(data, path=path, post=True)
+        assert growth["entries"] == [entry]
+        assert await request({}, path=path) == growth
+        await request(data, 409, path=path, post=True)
+        data["revision"] = growth["revision"]
+        updated = await request(data, path=path, post=True)
+        assert len(updated["entries"]) == 1
+        data["revision"] = updated["revision"]
+        await request(
+            data | {"entries": [entry | {"version": "a" * 64}]}, 409, path=path, post=True
+        )
+        folder = backup.backup(tmp_path, tmp_path / "no_choice", tmp_path.parent / "archive")
+        restored = tmp_path.parent / "restored-growth"
+        backup.restore(folder, restored, ("records",))
+        assert json.loads((restored / "records" / ".growth-v1.json").read_bytes()) == updated
+        deleted = await request(data | {"action": "clear", "entries": []}, path=path, post=True)
+        assert deleted["entries"] == []
+        assert (tmp_path / "a.sgf").is_file()
+
+    asyncio.run(run())
+
+
+def test_alternative_policy_and_separate_estimate(session, tmp_path):
+    _, engine, params = session
+    path = "/api/review/alternative"
+    base = {
+        **params,
+        "model": "unit",
+        "backend": "eigen",
+        "visits": 160,
+        "fingerprint": engine.fingerprint,
+        "n": 3,
+        "reference": "5k",
+        "point": 2,
+        "basis": {"point": 0, "before": [0.5, 0], "best": [0.5, 1], "after": [0.5, 0]},
+    }
+
+    async def measure(moves, **options):
+        if profile := options.get("human_profile"):
+            assert options["max_visits"] == 1
+            assert options["root_symmetries"] == 8
+            assert moves == [(BLACK, None), (WHITE, 1)]
+            assert options["to_move"] == BLACK
+            policy = [0.0] * 362
+            policy[0], policy[1], policy[2] = (
+                (0.01, 0.01, 0.01) if profile == "rank_5k" else (0.2, 0.4, 0.3)
+            )
+            policy[-1] = 1 - sum(policy)
+            return SimpleNamespace(to_move=BLACK, human_policy=policy)
+        assert moves[-1] == (BLACK, 0)
+        assert options["max_visits"] == 160
+        assert options["to_move"] == WHITE
+        return SimpleNamespace(to_move=WHITE, winrate_black=0.3, score_lead_black=-2)
+
+    async def run():
+        engine.analyze.side_effect = measure
+        reply = await request(base, post=True, path=path)
+        assert reply["higher"] == "1d"
+        item = reply["candidate"]
+        assert item["move"]["point"] == 0
+        assert item["higher_rate"] == 0.2
+        assert item["estimate"]["score_lead_black"] == -2
+        await request(base | {"reference": "9d"}, 409, post=True, path=path)
+        await request(base | {"point": 1}, 409, post=True, path=path)
+        await request(base | {"analysis_revision": "wrong"}, 409, post=True, path=path)
+        saved = engine.human_model
+        engine.human_model = None
+        await request(base, 409, post=True, path=path)
+        engine.human_model = saved
+        for masked in ("rank_5k", "rank_1d"):
+
+            async def corrupt(moves, *, target=masked, **options):
+                result = await measure(moves, **options)
+                if options.get("human_profile") == target:
+                    result.human_policy[-1] += result.human_policy[2]
+                    result.human_policy[2] = -1
+                return result
+
+            engine.analyze.side_effect = corrupt
+            error = await request(base, 503, post=True, path=path)
+            assert error["detail"]["code"] == "engine.human_policy_missing"
+
+        async def replace(moves, **options):
+            (tmp_path / "a.analysis.json").write_bytes(b"{}")
+            return await measure(moves, **options)
+
+        engine.analyze.side_effect = replace
+        await request(base, 409, post=True, path=path)
+
+    asyncio.run(run())
+
+
+def test_fox_shape_symmetry_and_lookup():
+    points = [(i * 41) % 361 for i in range(120)]
+    for side in (1, 2):
+        baseline = design(points, side)
+        assert baseline == design([360 - p for p in points], side)
+        assert baseline == design([p // 19 + 19 * (p % 19) for p in points], side)
+        assert 0 <= interval(score(baseline, WEIGHTS, OFFSET), INTERVALS)[0] < 14
+    assert len(INTERVALS) == 10
+    assert len(WEIGHTS) > 10000
+    for i, (cut, low, high) in enumerate(INTERVALS):
+        assert 0 <= low < high <= 13
+        assert interval(cut, INTERVALS) == (low, high)
+        if i:
+            assert INTERVALS[i - 1][0] < cut
+    game, _ = sample(125)
+    before = evaluate(game, "imported/t.sgf")
+    game.black_name = "9D"
+    game.result = "B+R"
+    game.moves[120:] = [(BLACK, None)]
+    assert evaluate(game, "imported/t.sgf") == before
+
+
+def test_growth_serializes_simultaneous_writes(session):
+    host, _, _ = session
+    request_data = GrowthChange(revision="", action="clear", entries=[])
+
+    async def race():
+        results = await asyncio.gather(
+            *(asyncio.to_thread(transact, host.growth_lock, request_data) for _ in range(9)),
+            return_exceptions=True,
+        )
+        assert sum(isinstance(reply, GrowthBook) for reply in results) == 1
+        assert (
+            sum(
+                isinstance(reply, OperationError) and reply.code == "growth.stale"
+                for reply in results
+            )
+            == 8
+        )
+
+    asyncio.run(race())

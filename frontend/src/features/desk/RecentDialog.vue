@@ -8,8 +8,11 @@ import UiButton from "../../ui/UiButton.vue";
 import { analysisSource } from "../../model-label";
 import type { RecordDetail, ReviewControlReply } from "../../types";
 import { compareRecent, type Selection } from "../review/recent";
+import type {DeskModel} from "../../screens/menu";
+import SaveGrowth from "../growth/SaveGrowth.vue";
 import { choices } from "./recentChoices";
 
+defineProps<{desk:DeskModel;resume:()=>void}>();
 const details = shallowRef(new Map<string, RecordDetail>());
 const busy = ref(false);
 const error = ref("");
@@ -50,6 +53,10 @@ async function read(compare: boolean) {
         const r = await load(c.file);
         if (life.signal.aborted) return;
         if (c.version !== r.record_version || r.file !== c.file) continue;
+        if (!c.modeChecked && r.local_context) {
+          c.mode=r.local_context.includes("T")?"teaching":r.local_context==="A"?"assisted":"ordinary";
+          c.modeChecked=true;
+        }
         if (r.player_color) {
           c.side = r.player_color;
           c.opponent = "ai";
@@ -119,8 +126,8 @@ onBeforeUnmount(() => life.abort());
               <option v-for="type in modes" :key="type" :value="type">{{ t(`recent.${type}`) }}</option>
             </select>
           </label>
-          <label>{{ t("recent.mode") }}
-            <select v-model="choices.get(c.file)!.mode" :disabled="busy">
+          <label>{{ t("recent.mode") }}<small v-if="c.record.local_context">{{t("recent.detected",{mode:t(c.record.local_context==="TA"?"recent.both":c.record.local_context==="T"?"recent.teaching":c.record.local_context==="A"?"recent.assisted":"recent.ordinary")})}}</small>
+            <select v-model="choices.get(c.file)!.mode" @change="choices.get(c.file)!.modeChecked=true" :disabled="busy">
               <option value="ordinary">{{ t("recent.ordinary") }}</option>
               <option value="teaching">{{ t("recent.teaching") }}</option>
               <option value="assisted">{{ t("recent.assisted") }}</option>
@@ -135,6 +142,7 @@ onBeforeUnmount(() => life.abort());
     </template>
     <template v-else>
       <p>{{ t("recent.method") }}</p>
+      <SaveGrowth :desk="desk" :resume="resume" :selected="selected" />
       <article class="recent-set" v-for="({ rows, summary, older, newer }, index) of groups.sets" :key="index">
         <h3>{{ t("recent.group", { n: rows.length }) }} · {{ t(`recent.${rows[0].opponent || 'human'}`) }}
           {{ rows[0].opponent === 'ai' ? rows[0].rank : "" }} · {{ t(`recent.${rows[0].mode}`) }}</h3>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
 import uuid
 from typing import TYPE_CHECKING
@@ -78,6 +79,7 @@ class AppState:
         self.quick_cache = ReviewQuickCache()
         self.reviews = ReviewJobs(self)
         self.strength = StrengthJobs(self)
+        self.growth_lock = threading.Lock()
         self.study: StudyStore | None = None
         self.library: RecordIndex | None = None
 

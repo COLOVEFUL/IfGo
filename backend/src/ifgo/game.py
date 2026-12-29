@@ -100,6 +100,7 @@ class GameSession:
         self.score_preview: dict | None = None
         self.ai_thinking = False
         self.teaching = False
+        self.assisted = False
         self.lesson: dict | None = None
         self.lesson_accepted = False
 
@@ -167,6 +168,7 @@ class GameSession:
             "score_preview": self.score_preview,
             "ai_thinking": self.ai_thinking,
             "teaching": self.teaching,
+            "assisted": self.assisted,
             "lesson": self.lesson,
         }
 

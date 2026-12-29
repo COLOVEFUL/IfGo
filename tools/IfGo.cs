@@ -12,11 +12,11 @@ using Microsoft.Web.WebView2.WinForms;
 using System.Reflection;
 
 [assembly:AssemblyTitle("如弈 · IfGo")]
-[assembly:AssemblyVersion("0.2.0.0")]
+[assembly:AssemblyVersion("0.3.0.0")]
 [assembly:AssemblyProduct("IfGo")]
 
 sealed class IfGo : Form {
-    const string AppTitle = "如弈 · IfGo    0.2.0";
+    const string AppTitle = "如弈 · IfGo    0.3.0";
     static readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     readonly bool zh = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="zh";
     readonly string url;

@@ -1416,6 +1416,11 @@
             "title": "Ai Thinking",
             "type": "boolean"
           },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
+            "type": "boolean"
+          },
           "board": {
             "items": {
               "type": "integer"
@@ -2229,6 +2234,11 @@
           },
           "ai_thinking": {
             "title": "Ai Thinking",
+            "type": "boolean"
+          },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
             "type": "boolean"
           },
           "board": {
@@ -3722,6 +3732,11 @@
           },
           "ai_thinking": {
             "title": "Ai Thinking",
+            "type": "boolean"
+          },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
             "type": "boolean"
           },
           "board": {

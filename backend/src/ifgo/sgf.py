@@ -65,6 +65,7 @@ class SgfGame:
     from_fox: bool = False
     player_color: int | None = None
     local_game_id: str = ""
+    local_context: str = ""
     stated_komi: bool = False
     stated_rule: str = ""
     stated_main: str = ""
@@ -86,6 +87,8 @@ class SgfGame:
             # 匿名局号隔离同日同名和相同主线的两份正式谱。
             if self.local_game_id:
                 props.append(f"IGID[{_esc(self.local_game_id)}]")
+            if self.local_context:
+                props.append(f"IGMD[{self.local_context}]")
             if self.player_color in (BLACK, WHITE):
                 props.append("IGHC[B]" if self.player_color == BLACK else "IGHC[W]")
         props.extend(self._setup_props())
@@ -343,6 +346,20 @@ def _player_color(root: dict[str, list[str]]) -> int | None:
     return None
 
 
+def _local_context(root):
+    values = root.get("IGMD", [])
+    ids = root.get("IGID", [])
+    if (
+        root.get("CP") == ["IfGo"]
+        and len(ids) == 1
+        and re.fullmatch("[a-f0-9]{32}", ids[0])
+        and len(values) == 1
+        and values[0] in {"N", "A", "T", "TA"}
+    ):
+        return values[0]
+    return ""
+
+
 def _game_from_nodes(nodes: list[dict[str, list[str]]]) -> SgfGame:
     root = nodes[0]
     if root.get("GM", ["1"])[0].strip() != "1":
@@ -359,6 +376,7 @@ def _game_from_nodes(nodes: list[dict[str, list[str]]]) -> SgfGame:
         handicap=handicap,
         from_fox=from_fox,
         player_color=_player_color(root),
+        local_context=_local_context(root),
         rule=root.get("RU", ["Chinese"])[0],
         stated_komi=bool(root.get("KM", [""])[0].strip()),
         stated_rule=root.get("RU", [""])[0].strip(),
@@ -499,6 +517,7 @@ def from_session(game: GameSession) -> SgfGame:
         names[ai_color] = f"KataGo ({cfg.difficulty}, {cfg.ai_style})"
     return SgfGame(
         local_game_id=game.id,
+        local_context=(("T" if game.teaching else "") + ("A" if game.assisted else "")) or "N",
         size=game.board.size,
         komi=cfg.komi,
         black_name=names[BLACK],

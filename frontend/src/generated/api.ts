@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/game/assisted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Received Hint */
+        post: operations["received_hint_api_game_assisted_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/game/confirm-score": {
         parameters: {
             query?: never;
@@ -395,6 +412,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/growth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Growth Book */
+        get: operations["growth_book_api_growth_get"];
+        put?: never;
+        /** Change Growth */
+        post: operations["change_growth_api_growth_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/hint/variation": {
         parameters: {
             query?: never;
@@ -549,6 +584,23 @@ export interface paths {
          * @description 接收原始文件，不依赖 multipart；校验成功才以 SGF 写入独立棋谱库路径。
          */
         post: operations["import_record_api_records_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/alternative": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Alternative */
+        post: operations["alternative_api_review_alternative_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1030,6 +1082,43 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** AlternativeReq */
+        AlternativeReq: {
+            /** Analysis Revision */
+            analysis_revision: string;
+            /** Backend */
+            backend: string;
+            basis?: components["schemas"]["PracticeBasis"] | null;
+            /** Engine Id */
+            engine_id?: string | null;
+            /** File */
+            file: string;
+            /** Fingerprint */
+            fingerprint?: string | null;
+            /**
+             * Limit
+             * @default 10
+             * @enum {integer}
+             */
+            limit?: 10 | 20;
+            /** Line */
+            line?: ("played" | "top" | "mine") | null;
+            /** Model */
+            model: string;
+            /** N */
+            n: number;
+            /** Point */
+            point: number | null;
+            /** Record Version */
+            record_version: string;
+            /**
+             * Reference
+             * @enum {string}
+             */
+            reference: "20k" | "15k" | "10k" | "5k" | "1k" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d" | "8d" | "9d";
+            /** Visits */
+            visits: number;
+        };
         /** Attempt */
         Attempt: {
             /**
@@ -1185,7 +1274,7 @@ export interface components {
              * Category
              * @enum {string}
              */
-            category: "analysis" | "partial";
+            category: "analysis" | "partial" | "strength";
             /** Confirm */
             confirm: boolean;
             /** Stamp */
@@ -1617,6 +1706,11 @@ export interface components {
             ai_style: "rank" | "human";
             /** Ai Thinking */
             ai_thinking: boolean;
+            /**
+             * Assisted
+             * @default false
+             */
+            assisted?: boolean;
             /** Board */
             board: number[];
             captures: components["schemas"]["Captures"];
@@ -1689,6 +1783,11 @@ export interface components {
             ai_style: "rank" | "human";
             /** Ai Thinking */
             ai_thinking: boolean;
+            /**
+             * Assisted
+             * @default false
+             */
+            assisted?: boolean;
             /** Board */
             board: number[];
             captures: components["schemas"]["Captures"];
@@ -1744,6 +1843,56 @@ export interface components {
              * @enum {integer}
              */
             to_play: 1 | 2;
+        };
+        /** GrowthBook */
+        GrowthBook: {
+            /** Entries */
+            entries: components["schemas"]["GrowthEntry"][];
+            /**
+             * Format
+             * @constant
+             */
+            format: 1;
+            /** Revision */
+            revision: string;
+        };
+        /** GrowthChange */
+        GrowthChange: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "remove" | "clear";
+            /** Entries */
+            entries: components["schemas"]["GrowthEntry"][];
+            /** Revision */
+            revision: string;
+        };
+        /** GrowthEntry */
+        GrowthEntry: {
+            /** Analysis */
+            analysis: string;
+            /** File */
+            file: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "ordinary" | "teaching" | "assisted";
+            /**
+             * Opponent
+             * @enum {string}
+             */
+            opponent: "human" | "ai";
+            /** Rank */
+            rank: string;
+            /**
+             * Side
+             * @enum {integer}
+             */
+            side: 1 | 2;
+            /** Version */
+            version: string;
         };
         /** HintFrame */
         HintFrame: {
@@ -1828,10 +1977,40 @@ export interface components {
             /** Winrate Black */
             winrate_black: number;
         };
+        /** HintReceipt */
+        HintReceipt: {
+            /** Position Id */
+            position_id: string;
+            /** Revision */
+            revision: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HumanCandidate */
+        HumanCandidate: {
+            estimate: components["schemas"]["Estimate"] | null;
+            /** Higher Rate */
+            higher_rate: number;
+            /** Lower Rate */
+            lower_rate: number;
+            move: components["schemas"]["LineMove"];
+        };
+        /** HumanComparison */
+        HumanComparison: {
+            candidate: components["schemas"]["HumanCandidate"] | null;
+            /**
+             * Higher
+             * @enum {string}
+             */
+            higher: "20k" | "15k" | "10k" | "5k" | "1k" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d" | "8d" | "9d";
+            /**
+             * Reference
+             * @enum {string}
+             */
+            reference: "20k" | "15k" | "10k" | "5k" | "1k" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d" | "8d" | "9d";
         };
         /** HumanModel */
         HumanModel: {
@@ -2247,6 +2426,8 @@ export interface components {
             initial_stones: components["schemas"]["Stone"][];
             /** Komi */
             komi: number;
+            /** Local Context */
+            local_context?: ("T" | "A" | "N" | "TA") | null;
             /** Moves */
             moves: components["schemas"]["RecordMove"][];
             /** Player Color */
@@ -2776,8 +2957,18 @@ export interface components {
             eta?: number | null;
             /** File */
             file: string;
+            /**
+             * From Disk
+             * @default false
+             */
+            from_disk?: boolean;
             /** Job Id */
             job_id: string | null;
+            /**
+             * Memory Only
+             * @default false
+             */
+            memory_only?: boolean;
             /** Record Version */
             record_version: string;
             /**
@@ -2909,6 +3100,7 @@ export interface components {
             records: components["schemas"]["Measure"];
             /** Records Dir */
             records_dir: string;
+            strength: components["schemas"]["Measure"];
             study: components["schemas"]["Measure"];
         };
         /** ValidationError */
@@ -3660,6 +3852,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    received_hint_api_game_assisted_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HintReceipt"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ack"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Service Unavailable */
@@ -5060,6 +5339,167 @@ export interface operations {
             };
         };
     };
+    growth_book_api_growth_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthBook"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_growth_api_growth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowthChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthBook"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     hint_variation_api_hint_variation_post: {
         parameters: {
             query?: never;
@@ -5871,6 +6311,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    alternative_api_review_alternative_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlternativeReq"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HumanComparison"];
                 };
             };
             /** @description Bad Request */

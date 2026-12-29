@@ -15,6 +15,142 @@
         "title": "Ack",
         "type": "object"
       },
+      "AlternativeReq": {
+        "properties": {
+          "analysis_revision": {
+            "minLength": 1,
+            "title": "Analysis Revision",
+            "type": "string"
+          },
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PracticeBasis"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Id"
+          },
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fingerprint"
+          },
+          "limit": {
+            "default": 10,
+            "enum": [
+              10,
+              20
+            ],
+            "title": "Limit",
+            "type": "integer"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "enum": [
+                  "played",
+                  "top",
+                  "mine"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n": {
+            "minimum": 1.0,
+            "title": "N",
+            "type": "integer"
+          },
+          "point": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Point"
+          },
+          "record_version": {
+            "title": "Record Version",
+            "type": "string"
+          },
+          "reference": {
+            "enum": [
+              "20k",
+              "15k",
+              "10k",
+              "5k",
+              "1k",
+              "1d",
+              "2d",
+              "3d",
+              "4d",
+              "5d",
+              "6d",
+              "7d",
+              "8d",
+              "9d"
+            ],
+            "title": "Reference",
+            "type": "string"
+          },
+          "visits": {
+            "minimum": 1.0,
+            "title": "Visits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "record_version",
+          "n",
+          "point",
+          "visits",
+          "model",
+          "backend",
+          "reference",
+          "analysis_revision"
+        ],
+        "title": "AlternativeReq",
+        "type": "object"
+      },
       "Attempt": {
         "additionalProperties": false,
         "properties": {
@@ -491,7 +627,8 @@
           "category": {
             "enum": [
               "analysis",
-              "partial"
+              "partial",
+              "strength"
             ],
             "title": "Category",
             "type": "string"
@@ -1459,6 +1596,11 @@
             "title": "Ai Thinking",
             "type": "boolean"
           },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
+            "type": "boolean"
+          },
           "board": {
             "items": {
               "type": "integer"
@@ -1696,6 +1838,11 @@
             "title": "Ai Thinking",
             "type": "boolean"
           },
+          "assisted": {
+            "default": false,
+            "title": "Assisted",
+            "type": "boolean"
+          },
           "board": {
             "items": {
               "type": "integer"
@@ -1887,6 +2034,129 @@
         "title": "GameState",
         "type": "object"
       },
+      "GrowthBook": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/GrowthEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "format": {
+            "const": 1,
+            "title": "Format",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "revision",
+          "entries"
+        ],
+        "title": "GrowthBook",
+        "type": "object"
+      },
+      "GrowthChange": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "add",
+              "remove",
+              "clear"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/GrowthEntry"
+            },
+            "maxItems": 10000,
+            "title": "Entries",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "action",
+          "entries"
+        ],
+        "title": "GrowthChange",
+        "type": "object"
+      },
+      "GrowthEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Analysis",
+            "type": "string"
+          },
+          "file": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "ordinary",
+              "teaching",
+              "assisted"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "opponent": {
+            "enum": [
+              "human",
+              "ai"
+            ],
+            "title": "Opponent",
+            "type": "string"
+          },
+          "rank": {
+            "maxLength": 100,
+            "title": "Rank",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Side",
+            "type": "integer"
+          },
+          "version": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "version",
+          "analysis",
+          "side",
+          "opponent",
+          "rank",
+          "mode"
+        ],
+        "title": "GrowthEntry",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2032,6 +2302,126 @@
           "moves"
         ],
         "title": "HintPosition",
+        "type": "object"
+      },
+      "HintReceipt": {
+        "properties": {
+          "position_id": {
+            "minLength": 1,
+            "title": "Position Id",
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "position_id"
+        ],
+        "title": "HintReceipt",
+        "type": "object"
+      },
+      "HumanCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "higher_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Higher Rate",
+            "type": "number"
+          },
+          "lower_rate": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Lower Rate",
+            "type": "number"
+          },
+          "move": {
+            "$ref": "#/components/schemas/LineMove"
+          }
+        },
+        "required": [
+          "move",
+          "estimate",
+          "lower_rate",
+          "higher_rate"
+        ],
+        "title": "HumanCandidate",
+        "type": "object"
+      },
+      "HumanComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HumanCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "higher": {
+            "enum": [
+              "20k",
+              "15k",
+              "10k",
+              "5k",
+              "1k",
+              "1d",
+              "2d",
+              "3d",
+              "4d",
+              "5d",
+              "6d",
+              "7d",
+              "8d",
+              "9d"
+            ],
+            "title": "Higher",
+            "type": "string"
+          },
+          "reference": {
+            "enum": [
+              "20k",
+              "15k",
+              "10k",
+              "5k",
+              "1k",
+              "1d",
+              "2d",
+              "3d",
+              "4d",
+              "5d",
+              "6d",
+              "7d",
+              "8d",
+              "9d"
+            ],
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "higher",
+          "candidate"
+        ],
+        "title": "HumanComparison",
         "type": "object"
       },
       "HumanModel": {
@@ -3113,6 +3503,23 @@
           "komi": {
             "title": "Komi",
             "type": "number"
+          },
+          "local_context": {
+            "anyOf": [
+              {
+                "enum": [
+                  "T",
+                  "A",
+                  "N",
+                  "TA"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Context"
           },
           "moves": {
             "items": {
@@ -4661,6 +5068,11 @@
             "title": "File",
             "type": "string"
           },
+          "from_disk": {
+            "default": false,
+            "title": "From Disk",
+            "type": "boolean"
+          },
           "job_id": {
             "anyOf": [
               {
@@ -4671,6 +5083,11 @@
               }
             ],
             "title": "Job Id"
+          },
+          "memory_only": {
+            "default": false,
+            "title": "Memory Only",
+            "type": "boolean"
           },
           "record_version": {
             "title": "Record Version",
@@ -5100,6 +5517,9 @@
             "title": "Records Dir",
             "type": "string"
           },
+          "strength": {
+            "$ref": "#/components/schemas/Measure"
+          },
           "study": {
             "$ref": "#/components/schemas/Measure"
           }
@@ -5109,6 +5529,7 @@
           "models_dir",
           "records",
           "analysis",
+          "strength",
           "partial",
           "study",
           "models"
@@ -6128,6 +6549,104 @@
           }
         },
         "summary": "Engine Status"
+      }
+    },
+    "/api/game/assisted": {
+      "post": {
+        "operationId": "received_hint_api_game_assisted_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HintReceipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Received Hint"
       }
     },
     "/api/game/confirm-score": {
@@ -7740,6 +8259,180 @@
         "summary": "Undo"
       }
     },
+    "/api/growth": {
+      "get": {
+        "operationId": "growth_book_api_growth_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthBook"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Growth Book"
+      },
+      "post": {
+        "operationId": "change_growth_api_growth_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrowthChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrowthBook"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Change Growth"
+      }
+    },
     "/api/hint/variation": {
       "post": {
         "description": "只读推演，复盘和对局都从点击时的局面和候选主线出发。",
@@ -8868,6 +9561,104 @@
           }
         },
         "summary": "Record Detail"
+      }
+    },
+    "/api/review/alternative": {
+      "post": {
+        "operationId": "alternative_api_review_alternative_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlternativeReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HumanComparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Alternative"
       }
     },
     "/api/review/analyze": {

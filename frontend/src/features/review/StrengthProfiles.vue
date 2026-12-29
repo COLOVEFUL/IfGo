@@ -138,6 +138,8 @@ defineExpose({dismiss});
       </template>
     </div>
     <div class="strength-feedback" role="status">
+      <small v-if="snapshot?.from_disk">{{t("strength.cached")}}</small>
+      <small v-else-if="snapshot?.memory_only">{{t("strength.memoryOnly")}}</small>
       <p v-if="fault" class="strength-error">{{ fault }}</p>
       <p v-else-if="!record.analysis_revision">{{ t("strength.legacy") }}</p>
       <p v-else-if="snapshot?.error" class="strength-error">{{ errPayloadText(snapshot.error) }}</p>
