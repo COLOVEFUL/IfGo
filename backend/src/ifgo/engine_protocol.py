@@ -176,7 +176,7 @@ def normalize(
         ownership=ownership,
         best_moves=best,
         visits=root.get("visits", 0),
-        human_policy=list(data.get("humanPolicy") or []),
+        human_policy=data["humanPolicy"] if isinstance(data.get("humanPolicy"), list) else [],
         policy=list(data.get("policy") or []),
         top_is_pass=bool(ordered and ordered[0].get("move", "").lower() == "pass"),
         pass_winrate_black=passing.get("winrate"),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ctypes
 import json
 import logging
 import os
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import time
 import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ifgo import provenance, settings
@@ -23,11 +25,21 @@ from ifgo.rules import BLACK
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from ifgo.rules import InitialStones
 
 log = logging.getLogger("ifgo.katago")
+
+
+def _engine_path(path: Path) -> str:
+    """Windows 原生引擎对补充平面字符转码有误，仅选能核实为同一文件的短名。"""
+    name = str(path)
+    if sys.platform == "win32" and any(ord(c) > 0xFFFF for c in name):
+        alias = ctypes.create_unicode_buffer(32768)
+        size = ctypes.windll.kernel32.GetShortPathNameW(name, alias, len(alias))
+        if 0 < size < len(alias) and path.samefile(alias.value):
+            return alias.value
+    return name
 
 
 class KataGoEngine:
@@ -38,6 +50,7 @@ class KataGoEngine:
     ) -> None:
         self.exe = exe
         self.fingerprint: str | None = None
+        self.human_fingerprint: str | None = None
         self.instance_id = uuid.uuid4().hex
         self._closing = closing
         self.model = model
@@ -96,20 +109,26 @@ class KataGoEngine:
                 f"numSearchThreadsPerAnalysisThread={self.num_threads}",
                 f"maxVisits={settings.ENGINE_MAX_VISITS}",
             ]
-            overrides = ",".join([f"logDir={settings.LOGS_DIR.as_posix()}", *options])
+            # 发行启动器已将工作目录定位到数据根。避免通过原生命令行传递扩展汉字。
+            logs = settings.LOGS_DIR
+            cwd = Path.cwd()
+            if settings.RELEASE.is_file() and logs.is_relative_to(cwd):
+                logs = logs.relative_to(cwd)
+            overrides = ",".join([f"logDir={Path(_engine_path(logs)).as_posix()}", *options])
             files = await asyncio.to_thread(provenance.engine_files, self.exe, self.model, cfg)
+            human = await asyncio.to_thread(provenance.human_id, self.human_model)
             cmd = [
                 str(self.exe),
                 "analysis",
                 "-config",
-                str(cfg),
+                _engine_path(cfg),
                 "-model",
-                str(self.model),
+                _engine_path(self.model),
                 "-override-config",
                 overrides,
             ]
             if self.human_model:
-                cmd.extend(["-human-model", str(self.human_model)])
+                cmd.extend(["-human-model", _engine_path(self.human_model)])
             env = None
             if self.backend == "tensorrt":
                 env = os.environ.copy()
@@ -150,6 +169,8 @@ class KataGoEngine:
             confirmed = await asyncio.to_thread(
                 provenance.engine_files, self.exe, self.model, cfg
             )
+            checked = await asyncio.to_thread(provenance.human_id, self.human_model)
+            self.human_fingerprint = human if human == checked else None
             # 就绪通知后复核文件仍可能耗时，此间进程或读取任务都可能失败。
             if (
                 self.proc is None
@@ -301,6 +322,7 @@ class KataGoEngine:
         initial_stones: InitialStones = (),
         timeout: float | None = 0.0,
         human_profile: str | None = None,
+        root_symmetries: int | None = None,
         include_policy: bool = False,
         max_time: float | None = None,
         priority: int = 0,
@@ -342,10 +364,13 @@ class KataGoEngine:
         if human_profile or include_policy:
             payload["includePolicy"] = True
         if human_profile:
-            payload["overrideSettings"] = {
+            overrides: dict[str, str | int | bool] = {
                 "humanSLProfile": human_profile,
                 "ignorePreRootHistory": False,
             }
+            if root_symmetries is not None:
+                overrides["rootNumSymmetriesToSample"] = root_symmetries
+            payload["overrideSettings"] = overrides
         if max_time is not None:
             payload.setdefault("overrideSettings", {})["maxTime"] = max_time
         if on_update:

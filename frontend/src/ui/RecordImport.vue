@@ -16,14 +16,18 @@ onScopeDispose(() => {
 function current() {
   return mounted && !!input.value?.isConnected && isScreen(props.screen);
 }
-function pick() {
-  if (!importing.value && current()) input.value?.click();
+let first = false;
+function pick(practice = false) {
+  if (importing.value || !current()) return;
+  first = practice;
+  input.value?.click();
 }
 function select(event: Event) {
   const picker = event.currentTarget as HTMLInputElement;
   const file = picker.files?.[0];
   picker.value = "";
-  if (file) void importRecord(file, current);
+  if (file) void importRecord(file, current, first);
+  first = false;
 }
 </script>
 
@@ -34,9 +38,12 @@ function select(event: Event) {
     :disabled="importing"
     :aria-busy="importing"
     :title="t('rec.import_tip')"
-    @click="pick"
+    @click="pick()"
   >
     <Icon v-if="icon" name="import" /><span>{{ t(importing ? "rec.importing" : "rec.import") }}</span>
+  </UiButton>
+  <UiButton v-if="screen === 'menu'" :id="buttonId + '-first'" :disabled="importing" @click="pick(true)">
+    {{ t("first.import") }}
   </UiButton>
   <input
     ref="picker"

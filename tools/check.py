@@ -35,6 +35,10 @@ def check(root):
                     "verification",
                 ),
             )
+    # 棋力复算使用去标识的分组均值，不带入真实棋谱库。
+    trial = Path("docs/product/strength-review/trial.json")
+    (root / trial).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / trial, root / trial)
     back, front = root / "backend", root / "frontend"
     for path in ROOT.glob("*.bat"):
         shutil.copy2(path, root)

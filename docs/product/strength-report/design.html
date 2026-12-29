@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>如弈 · IfGo　棋力评估优化方案</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142d38;--dim:#506874;--jade:#006c7a;--deep:#123d46;--hint:#dcf1ec;--soft:#ebf4f5;--line:#cbdde0;--warm:#865020;--kai:Georgia,KaiTi,"STKaiti",serif;color:var(--ink);background:#eaf1f2;font:15px/1.63 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+body,p,h1,h2,h3,h4,figure,blockquote,dl,dd{margin:0}
+a{color:var(--jade);text-decoration-thickness:1px;text-underline-offset:3px;overflow-wrap:anywhere}
+a:hover{color:#12459d}
+:focus-visible{outline:3px solid #246199;outline-offset:3px}
+b,strong,dt{font-weight:650}
+nav{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:6px 20px;flex-wrap:wrap;background:#f9fcfc;border-bottom:1px solid var(--line);padding:10px 18px;font-size:14px}
+nav a{text-decoration:none;color:var(--dim)}
+nav a:first-child{font-weight:650;background:var(--jade);color:white;border-radius:7px;padding:7px 15px}
+section{width:min(100%,210mm);min-height:296.7mm;padding:9.4mm 14mm 9mm;background:white;margin:22px auto;display:flex;flex-direction:column;box-shadow:0 6px 30px #1d485220;scroll-margin-top:77px}
+header,footer,.brand,.row,.between,.tags{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:22px;font-size:13px;color:var(--dim)}
+.brand{font-size:17px;font-weight:650;color:var(--ink)}
+.brand svg{height:28px;width:28px}
+footer{margin-top:auto;padding-top:17px;font-size:12px;color:var(--dim)}
+footer span:last-child{font-weight:650;color:var(--jade)}
+h1{font:700 46px/1.22 var(--kai);letter-spacing:1.2px}
+h2{font-weight:700;font-size:28px;letter-spacing:.1px;line-height:1.36;text-wrap:balance}
+h3{font-size:18px;margin:19px 0 6px;line-height:1.4;color:var(--deep)}
+h4{font-size:16px;margin:0 0 5px;line-height:1.4}
+.intro{font-size:17px;margin:9px 0 17px;line-height:1.65;color:#364f5c}
+p+p{margin-top:7px}
+p,td,th,dd{overflow-wrap:anywhere}
+.note,figcaption{color:var(--dim);font-size:13px;line-height:1.6}
+figcaption{margin-top:7px}
+.note{margin-top:10px}
+small{font-size:13px}
+figure img{width:100%;display:block;height:auto}
+.shot{border-radius:13px;box-shadow:0 0 0 1px #cddcde,0 4px 10px #1a4a520d}
+table{border-spacing:0;border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px;line-height:1.6}
+th,td{text-align:left;padding:10px 10px;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:650;color:var(--deep)}
+td:first-child{font-weight:650}
+td:first-child .note{font-weight:400}
+.tight td,.tight th{padding:7px 9px}
+.stat td,.stat th{text-align:right}
+.stat tr>:first-child{text-align:left}
+.stat .on{background:var(--soft);font-weight:650}
+.split{display:grid;gap:24px;grid-template-columns:1fr 1fr;align-items:start}
+.split h3:first-child{margin-top:0}
+.narrow{grid-template-columns:232px 1fr;gap:26px}
+.panel{margin-top:16px;padding:15px 18px 16px;background:var(--soft);border-radius:11px;font-size:14px}
+.panel h3,.panel h4{margin-top:0}
+.dark{background:var(--deep);color:white}
+.dark h3,.dark h4{color:#b9efdf}
+.dark p,.dark a{color:#edfafa}
+.tag{font-weight:650;color:var(--jade);white-space:nowrap}
+.mark{background:var(--hint);padding:0 3px;color:#054f52}
+.sub{margin-top:15px}
+.recap{display:grid;grid-template-columns:115px 1fr;gap:0 18px;font-size:14px;line-height:1.65}
+.recap>*{border-bottom:1px solid var(--line);padding:10px 0}
+.recap dt{color:var(--jade)}
+blockquote{border-left:4px solid var(--jade);padding:3px 0 3px 15px;margin-top:16px;color:#264853;font-size:15px}
+.bars{position:relative;display:grid;gap:9px;grid-template-columns:94px 1fr 56px;align-items:center;margin:9px 0 5px;font-size:14px}
+.bars div{height:16px;border-radius:3px;background:#deebed;overflow:hidden}
+.bars i{display:block;height:100%;background:#40777f}
+.bars div:last-of-type i{background:#006c7a}
+.bars b{text-align:right}
+.refs{font-size:13px;line-height:1.62;margin-top:10px;color:var(--dim)}
+strong.large{display:block;color:#005d6a;font-size:23px;margin-bottom:6px}
+#cover .intro{font-size:18px}
+#cover figure{margin:3px 0 12px}
+#cover .recap{grid-template-columns:124px 1fr}
+#cover .recap dd,#cover .recap dt{padding:9px 0}
+#cover footer{padding-top:10px}
+code{font-family:Consolas,"Microsoft YaHei",monospace;font-size:.93em;color:#305566;overflow-wrap:anywhere}
+.experiment{display:grid;grid-template-columns:1fr 1fr;gap:5px 20px;font-size:14px}
+.experiment div{border-top:2px solid #aacfd0;padding-top:9px}
+section:is(#flow,#case,#speed,#states,#build,#method,#release){font-size:14.5px;line-height:1.56}
+section:is(#flow,#case,#speed,#states,#build,#method,#release) h3{margin:15px 0 5px}
+section:is(#flow,#case,#speed,#states,#build,#method,#release) .intro{font-size:16px;line-height:1.58;margin-bottom:14px}
+section:is(#flow,#case,#speed,#states,#build,#method,#release) header{margin-bottom:18px}
+section:is(#flow,#case,#speed,#states,#build,#method,#release) table{line-height:1.5}
+section:is(#flow,#case,#speed,#states,#build,#method,#release) .recap>*{padding-block:8px}
+#flow .narrow{grid-template-columns:222px 1fr}
+#states figure img{width:86%;margin:0 auto}
+#build figure img{width:87%;margin:0 auto}
+#build .note,#method .note,#case .note{line-height:1.52}
+#states td,#states th{padding:6px 8px}
+#build p+p{margin-top:5px}
+#method .panel{margin-top:12px;padding-block:12px}
+@page{size:A4;margin:0}
+@media print{
+ :root{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ nav,.web{display:none!important}
+ section{box-shadow:none;margin:0;break-after:page;break-inside:avoid;min-height:296.65mm}
+ section:last-of-type{break-after:auto}
+ a[href^="#"]{color:inherit;text-decoration:none}
+}
+@media screen and (max-width:760px){
+ :root{font-size:15px}nav{position:static;gap:10px 14px;font-size:13px}
+ section{padding:18px 16px;margin:12px auto;min-height:0;scroll-margin-top:10px}
+ h1{font-size:33px}h2{font-size:23px}h3{font-size:17px}.intro,#cover .intro{font-size:16px}
+ .split,.experiment,.narrow,.wide{display:block!important}
+ .split>figure{margin:12px auto 20px;max-width:355px}
+ .narrow>figure{max-width:254px}
+ .experiment div{margin:12px 0}.recap,#cover .recap{grid-template-columns:1fr;gap:0}
+ .recap dt,#cover .recap dt{padding:12px 0 0;border:none}
+ .recap dd,#cover .recap dd{padding-top:4px}
+ thead{display:none}table,tbody,tr,td{display:block;width:100%!important}
+ td,.tight td,.stat td{padding:5px 0!important;border:none;display:block;text-align:left}
+ tr{padding:9px 0;border-bottom:1px solid var(--line)}
+ td:first-child{font-size:16px;color:var(--deep)}
+ td[data-title]::before{content:attr(data-title) "　";font-size:13px;font-weight:650;color:var(--dim)}
+ .stat td:not(:first-child){display:flex;justify-content:space-between;padding-inline:3px!important}
+ header,footer{flex-wrap:wrap}.brand{font-size:15px}
+}
+</style>
+</head>
+<body>
+<nav aria-label="产品方案目录"><a href="index.html">试用交互稿</a><a href="#now">现状</a><a href="#field">竞品</a><a href="#flow">界面</a><a href="#case">样谱</a><a href="#speed">性能</a><a href="#method">校准</a><a href="#release">验收</a><a href="../../../output/pdf/IfGo-棋力评估优化方案.pdf">PDF</a></nav>
+
+<section id="cover">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>产品评审稿　2026 年 12 月 29 日</span></header>
+<h1>棋力评估优化方案</h1>
+<p class="intro">一盘棋下完，先让棋手找到值得重下的一手。想知道选点接近哪一档时，再按需算棋风。想看近况时，只跟自己在相近条件下的棋局比。</p>
+<figure><img class="shot" src="figures/after.png" alt="双方棋力新稿。左侧是棋风档、分段和双方数据，右侧显示黑第 161 手前的盘面。"><figcaption>桌面交互稿。180 手模拟棋的整谱统计来自本机实算。黑白参考档为界面示例，不能据此判断模拟棋的水平。</figcaption></figure>
+<strong class="large">同样是 30% 一选率，哪一段更值得练？</strong>
+<p>样谱中，黑棋后两段都下中了 9 次一选。最后 60 手的平均损目却从前一段的 1.3 目升至 5.4 目。点选手数段，棋手可以看到这段棋的问题手，并直接重下黑 161。</p>
+<dl class="recap sub">
+<dt>本轮先做</dt><dd>让分段表现和重下同时可见。已有完整整谱时，新增人类模型查询为零。保留当前八方向平均，减少重算同一批着手时的档位漂移。</dd>
+<dt>下一轮再做</dt><dd>后台显示进度，双方均合格时允许只估一方。640 次查询减为 320 次，耗时另行实测。再验证个人近况和平台参考，暂缓百分制和跨站换算。</dd>
+</dl>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>01 / 12</span></footer>
+</section>
+
+<section id="now">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>现状走查　以当前工作区为准</span></header>
+<h2>已有两套结果，等待成本却很容易混在一起</h2>
+<p class="intro">整谱分析回答每一手下得怎样。棋风估算回答选点像哪一档人。现版已经分开计算，界面还可以更明确地告诉棋手，现在能做什么。</p>
+<div class="split narrow">
+<figure><img class="shot" src="figures/report-zh-390.png" alt="当前版本 390 像素宽的双方棋力报告，有正式局倒计时与两侧重下按钮。"><figcaption>现版截图。390 × 844，隔离服务，构造棋谱和模拟策略。测试姓名故意加长。图中显示另一盘正式棋的剩余主时。</figcaption></figure>
+<div>
+<h3>刚下完一盘，想知道怎么输的</h3>
+<p>完整分析已发布时，表格已经有可评手数、一选率、均损和问题手，之后才出现黑白各一组重下与看谱。四个操作同屏可用，但需要自己从平均数推断先看哪里。</p>
+<h3>导入棋谱，想知道双方像几段</h3>
+<p>可评 90 手、符合 79 手、取样 32 手可以同时成立。缺少解释时，容易把 32 当成其余着手计算失败。现版对较宽范围有提示，完成时已统一显示「估算完成」。</p>
+<h3>关闭弹窗，想知道算到哪里</h3>
+<p>估算会继续，但入口只有「双方棋力」。打开面板才能重新核对进度。现有正式棋钟、回局、明确取消、失联核对、换谱保护都值得保留。</p>
+<h3>想看这一个月有没有进步</h3>
+<p>现版结果仅在本次服务内保留，至多 16 份。导入谱无法可靠认定哪一方是本人。多局趋势要先解决归属、可比性和保存意愿。</p>
+</div></div>
+<div class="panel"><h4>一次典型的短谱体验</h4>项目 60 手样谱在旧版一次实算中，黑、白分别有 24、22 手问题手，只有 13、23 手符合棋风取样规则。即便第 11 手后全部合格，双方交替落子也各只有 25 手。应该直接提供可练的题，不能把安装模型当成解法。</div>
+<p class="refs">依据为工作区的双方棋力、复盘与关键手练习规格，现版 StrengthDialog、useStrength、performanceFor 和 12 月 28 日产品样谱。操作阻力属于本次走查推断，尚未通过真人访谈验证。<span class="web"> <a href="../strength-review/index.html">查看首版样谱</a>　<a href="../../../openspec/specs/review-strength/spec.md">现行规格</a></span></p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>02 / 12</span></footer>
+</section>
+<section id="field">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>同类方案　从一份棋谱推测水平</span></header>
+<h2>五种围棋测评，各自给出了什么承诺</h2>
+<p class="intro">同一个“棋力”标签下，有的产品给本局分数，有的估计账号等级，有的描述人类选点。先选清楚要回答的问题，界面才有稳定的比较对象。</p>
+<table>
+<thead><tr><th style="width:20%">产品</th><th style="width:43%">公开证据</th><th>如弈的取舍</th></tr></thead>
+<tbody>
+<tr><td><a href="https://blog.19x19.com/archives/2026_10_20_18_19_47_1013">星阵围棋</a><br><small>双方与分段</small></td>
+<td>官方介绍全盘及布局、中盘、官子的评分。<a href="https://public-19x19-com.oss-cn-beijing.aliyuncs.com/blog/1280X12802_1792492246662.JPEG">桌面示例图</a>中，棋盘与测评表并列，显示第 11–60、61–150、151–219 手及双方读数。厂商称可即时获取。</td>
+<td>借鉴明确手数和两色并排。保留原谱起点，先按固定窗口查损目，点选就能练。不照搬小数段位，也不把一张截图的分段当成通用规则。</td></tr>
+<tr><td><a href="https://vlabos.com/go/detail.html">Go Lab</a><br><small>手动与长期</small></td>
+<td>手动测评可选执色。自动记录限符合条件的认真对局，导入谱另行处理。<a href="https://vlabos.com/go/rank.html">方法与实测</a>区分 OGS 和 KGS 标尺，说明多盘评估、样本量和分组。</td>
+<td>先选评估对象，再谈长期记录。个人近况从本人确认的对局开始。每个趋势都列出所用盘数和筛选条件。</td></tr>
+<tr><td><a href="https://apps.apple.com/cn/app/%E6%B6%A8%E6%A3%8B%E7%BD%91/id6748336605">涨棋网</a><br><small>复盘与成长</small></td>
+<td>开发者介绍将棋力测评、AI 吻合度、胜率曲线和问题手放在复盘流程中，提供不同算力、个性化报告和成长曲线。公开页没有给出误差分布。</td>
+<td>棋力结论要能带回原局面。优先让棋手动手验证，复用既有收藏和到期复练。不给用户贴“疑似 AI”标签。</td></tr>
+<tr><td><a href="https://ac.tuwien.ac.at/files/pub/neubauer_24.pdf#page=77">How Deep Is Your Go?</a><br><small>多谱评估</small></td>
+<td>作者说明可上传一盘或多盘 SGF，必要时输入棋手名消除歧义，结果按 OGS 尺度展示。<a href="https://forums.online-go.com/t/how-deep-is-your-go/53060">作者讨论</a>披露 19 路无让子等筛选条件。</td>
+<td>导入时支持“只看黑棋”，让用户自行决定是否计入近况。重名、同一谱重复导入都要处理。保留本地计算。</td></tr>
+<tr><td><a href="https://github.com/djma/rankmle">rankmle</a><br><small>开源方法</small></td>
+<td>按双方实战点在 26 档中的对数概率比较，另有排队、短谱和用时提醒。可选比较高两档的人类候选，并核验替代着法的得失。</td>
+<td>先说明时间与适用性。将来可在揭晓后展示人类常见替代手，但必须额外核验收益，不能把常见程度当作着手质量。</td></tr>
+</tbody></table>
+<div class="panel dark"><h4>对首屏的决定</h4>让棋手同时看到双方参考和当前可做的事。估算没结束时，重下不必等。档位已算出时，下一步仍然是具体的一手棋。</div>
+<p class="note">调研截至 2026 年 12 月 29 日。核对公开指南、商店说明、原始界面图片、论文和开源文档。未实际购买、登录或计时竞品，也没有用用户棋谱测试第三方服务。链接可直接查阅对应依据。</p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>03 / 12</span></footer>
+</section>
+
+<section id="analogs">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>相邻产品　把发挥、训练和段位分开</span></header>
+<h2>把一次评价变成可验证的练习</h2>
+<p class="intro">棋手可能赢棋却下得不满意，也可能在胜负已定时损掉很多目。一选率、平均损目和棋站段位需要各自的解释。</p>
+<table>
+<thead><tr><th style="width:21%">参照对象</th><th style="width:40%">可观察做法</th><th>产品决定</th></tr></thead>
+<tbody>
+<tr><td><a href="https://ai-sensei.com/faq">AI Sensei</a></td><td>云端复盘优先看大失误，可反复学习，有上一处、下一处问题的快捷键。官方称普通整局通常不到一分钟，使用多机并行。</td><td>缩短到达首题的时间，已有复盘可直接练。不用多机的整谱耗时给本地棋风估算设承诺。</td></tr>
+<tr><td><a href="https://github.com/sanderland/katrain">KaTrain</a></td><td>即时错误反馈、重试和聚焦大失误的复盘。按失误程度调整关注点。</td><td>只推荐一个首题，保留其他问题的入口。把实战点和一选留到作答后再给。</td></tr>
+<tr><td><a href="https://www.foxwq.com/soft/readme.html?lang=zh">野狐围棋</a></td><td>公开的段级升降表按多个对局的胜负记录判定，门槛随当前段级变化。</td><td>本局像 1D 不能写成“野狐初段”。若开发野狐参考，需要有来源、带时间的野狐样本。</td></tr>
+<tr><td><a href="https://forums.online-go.com/t/new-rank-rating-distribution-statistics-feature-in-your-profile/56006">OGS</a></td><td>个人页的分布比较明确限定参照群体，对等级分偏差设置门槛。<a href="https://forums.online-go.com/t/ogs-has-a-new-glicko-2-based-rating-system-2017/13058">Glicko-2 公告</a>解释了等级分及偏差。</td><td>任何“超过多少棋友”的说法都要给出样本来源与时间。目前只做同条件个人比较。</td></tr>
+<tr><td><a href="https://support.chess.com/en/articles/10773754-how-is-game-rating-calculated-in-game-review">Chess.com</a></td><td>Game Rating 解释单局发挥，并用玩家既有等级作为预期水平参照。</td><td>借鉴清晰的单局命名。导入谱上的段级保留为原文信息，估算不读这个标签。</td></tr>
+<tr><td><a href="https://lichess.org/page/accuracy">Lichess</a></td><td>公开 Accuracy 计算方式及局势偏差。明显一边倒时，很多着法很难改变胜率。</td><td>保留胜率和目差两个基准，用问题手解释均值。不能用一选率换算为百分制棋力。</td></tr>
+</tbody></table>
+<h3>两个值得验证的用户问题</h3>
+<p><a href="https://forums.online-go.com/t/a-tool-for-measuring-your-go-strength-across-different-servers/54217">OGS 棋友讨论</a>有人想区分发挥与胜负，也有人质疑非常规开局如何影响平均值。<a href="https://forums.online-go.com/t/how-deep-is-your-go/53060">另一组试用反馈</a>中，同一棋友的通信棋、慢棋和快棋得到不同估计。样本同时跨平台，不能归因于用时。</p>
+<blockquote>访谈时先请棋手说说上次复盘后实际练了什么。再给一盘赢下但有大失误的棋，看他能否说清报告评价了什么、自己准备重下哪一手。</blockquote>
+<p class="note">论坛个案只用于提出待验证问题。国际象棋产品只借鉴信息组织和误读防护，不移植评分公式。</p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>04 / 12</span></footer>
+</section>
+<section id="flow">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>界面设计　优先保护棋盘和下一步</span></header>
+<h2>首屏看双方，选一方就能重下</h2>
+<p class="intro">复盘入口仍叫「双方棋力」。桌面沿用居中弹窗，宽度建议上限 992 像素。窄窗收起预览小棋盘，让执色切换和重下留在首屏。</p>
+<div class="split narrow">
+<figure><img class="shot" src="figures/mobile.png" alt="390 像素宽的交互稿，棋风档位、重下动作、分段依次排列"><figcaption>390 像素宽的内容截面。示例为导入谱，两方姓名省略。正式棋走时时，标题下仍需固定棋钟和回局入口。</figcaption></figure>
+<div>
+<h3>读结果</h3>
+<p>保留双方对齐的黑白子和同色数字。两行端点共享十档标尺，只表示次序。K 为级，D 为段，1K 后是 1D。跨两个以上间隔提示范围较宽。触边只标边界。单档用一个点，两端间不填概率。</p>
+<h3>决定练谁</h3>
+<p>可信人机谱优先真人。其他情况沿用明确的黑白筛选。若查看双方，默认选有题的一方，两方都有题先展示黑方，不标“我”。切换只改变练习对象和分布，另一方统计始终可见。</p>
+<h3>决定练哪一段</h3>
+<p>点选手数段，联动更新两列统计、练习说明和题面。保留全局棋风区间并说明分母。切换不发模型请求，不改原谱游标。题面只画第 N−1 手后的棋形。</p>
+<h3>回到原谱</h3>
+<p>「看原谱」到第 N 手后。「重下」复核来源后关闭报告，在原位进入盲练。揭晓后可按既有路径收藏、看推演或回到第 N 手。仅关闭报告则保持原手数和入口焦点。</p>
+</div>
+</div>
+<h3>视觉与可访问性</h3>
+<table class="tight">
+<thead><tr><th style="width:19%">部位</th><th>建议规范与验收</th></tr></thead><tbody>
+<tr><td>层级</td><td>标题沿用楷体，数字用等宽数字特性。正文 14–15 像素，档位 22–28。墨蓝 #142D38，松青 #006C7A，深青 #123D46 仅突出练习区。当前选择用文字和轮廓共同表示。</td></tr>
+<tr><td>宽窄适配</td><td>桌面左区约占三分之二，右区展示一张题面。中窄窗约 900 像素以下转上下排。320 像素下主操作至少高 44 像素。长姓名截断，读屏保留全名。</td></tr>
+<tr><td>键盘与语言</td><td>焦点先到标题，Tab 留在弹窗，Esc 逐层返回。进度不移焦点，只播报状态变化。支持高对比度，图形有数字等价信息。原型顶栏可切换中英文。</td></tr>
+</tbody></table>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>05 / 12</span></footer>
+</section>
+
+<section id="case">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>功能价值　用一盘棋核对分母和题面</span></header>
+<h2>先看失误发生在哪里，再决定练哪一手</h2>
+<p class="intro">把 180 手拆成三个长度相同的窗口，每方每段各 30 手可评。这里的“段”指原谱手数范围，不推断何时进入中盘，也不为每一段单独估段位。</p>
+<table class="stat tight"><thead><tr><th style="width:22%">执色与手数</th><th>一选命中</th><th>一选率</th><th>均损目</th><th>问题手</th><th>首题</th></tr></thead><tbody>
+<tr><td>黑　1–60</td><td>14 / 30</td><td>46.7%</td><td>0.4</td><td>3</td><td>57</td></tr>
+<tr><td>黑　61–120</td><td>9 / 30</td><td class="on">30.0%</td><td class="on">1.3</td><td>12</td><td>93</td></tr>
+<tr><td>黑　121–180</td><td>9 / 30</td><td class="on">30.0%</td><td class="on">5.4</td><td>17</td><td>161</td></tr>
+<tr><td>黑　全局</td><td>32 / 90</td><td>35.6%</td><td>2.4</td><td>32</td><td>161</td></tr>
+<tr><td>白　全局</td><td>26 / 90</td><td>28.9%</td><td>2.2</td><td>28</td><td>156</td></tr>
+</tbody></table>
+<div class="split sub" style="grid-template-columns:303px 1fr">
+<figure><img class="shot" src="figures/answer.png" alt="黑第 93 手揭晓，黑实战 E7，一选 G18，示例重下 L10 未评分"><figcaption>选择 61–120 手后，重下黑 93。实战 E7 较一选 G18 预计少 3.1 目。示例选择 L10，没有补搜就保持未评分。</figcaption></figure>
+<div>
+<h3>为什么是黑 93？</h3>
+<p>这手相对一选少 3.1 目，胜率损失约 16.7 个百分点。后者已达恶手门槛。只看损目很容易以为它只是疑问手。</p>
+<p>当前段先按恶手、疑问手排序。同档先比未舍入损目，再比相对一选的胜率损失，最后取更早的一手。保持原谱精选去重规则独立。</p>
+<h3>为什么是黑 161？</h3>
+<p>全局或末段筛选时，这手优先。最后一段的 17 手问题中有 10 手恶手。页面只提示数量与练习理由，避免泄露答案。连续失误可能属于同一次战斗，不能推断为 17 个不同弱点。</p>
+</div></div>
+<h3>分段与一句话提示的规则</h3>
+<p>按原谱每 60 手一段，尾段显示真实终点。只有一段时隐藏筛选，超过三段可用「更多手数」选择。停着占手号，不进入统计。小棋盘默认只看全局。问题手统计不去重。零可评显示「—」，零问题手显示 0，不硬凑题。</p>
+<p>仅在同色相邻两段各有至少 20 手可评、且提示有明确依据时比较。示例用未舍入的相同命中比例与均损差至少 1 目触发。否则只写本段有几手值得再想。均值不加总为胜负差，也不据此断言官子弱或体力差。</p>
+<p class="note">本次独立 CPU 实算，快速练习 1D 策略生成模拟对局。KataGo v1.19.0 Eigen，g170e-b10c128，19 路，贴 7.5 目，中国规则，每局面 160 visits。仅验证产品演示与数据口径。<span class="web"> <a href="evidence.json">测量记录和统计</a></span></p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>06 / 12</span></footer>
+</section>
+<section id="speed">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>性能基线　区分实测、推算与目标</span></header>
+<h2>先缩短等到能练的时间，再减少模型调用</h2>
+<p class="intro">不要用一次“打开报告”的计时覆盖整个体验。首次打开新谱、查看已有整谱、主动估算、重新打开报告，分别记录。</p>
+<table class="tight">
+<thead><tr><th style="width:24%">环节</th><th style="width:37%">已观察到的时间</th><th>样本与边界</th></tr></thead>
+<tbody>
+<tr><td>本次 CPU 整谱</td><td>引擎启动 2.71 秒。181 个位置顺序查询合计 <b>168.37 秒</b>。</td><td>第 6 页模拟棋。只计引擎调用，不含发布、浏览器绘制与写盘。单次。</td></tr>
+<tr><td>本次 CPU 棋风</td><td>黑 13、白 14、黑 17、白 18，十档共 40 次，合计 <b>55.83 秒</b>。单次中位 1.394 秒。</td><td>同一台 i9-13900K，同一实例。Human SL b18c384nbt-humanv0，1 visit，八方向。仅抽查，未完成 640 次。</td></tr>
+<tr><td>已有 GPU 复测</td><td>640 次八方向耗时 <b>254.92 / 259.13 秒</b>。随机单方向 20.36 / 20.31 秒，但重算区间有变化。</td><td>12 月 29 日工程记录。固定 237 手谱和 800 visits 整谱。RTX 4090 有其他负载，TensorRT / TF3。排除引擎启动。</td></tr>
+<tr><td>本次状态读取</td><td>请求中位 <b>64.97 毫秒</b>，P95 为 66.70 毫秒。其中权重核对中位 52.96 毫秒。</td><td>另用 76 手构造谱、真实权重、模拟就绪引擎。预热 3 次，顺序读 30 次。无推理，不含页面渲染。</td></tr>
+</tbody></table>
+<h3>整谱已经可用时，要等多久？</h3>
+<div class="bars">
+<span>看统计与首题</span><div><i style="width:0"></i></div><b>0 次</b>
+<span>只估一方</span><div><i style="width:50%"></i></div><b>320 次</b>
+<span>双方都估</span><div><i style="width:100%"></i></div><b>640 次</b>
+</div>
+<p class="note">条长为额外人类策略查询数。上方 0 次仍有读取、校验与绘制开销，作答后的补评另计。若按此次 40 次均速线性外推，单方约 7.4 分钟、双方约 14.9 分钟。该推算只说明量级，不能作为界面固定倒计时或完整基准。</p>
+<h3>分轮改动与建议性能门槛</h3>
+<dl class="recap">
+<dt>P0　看报告</dt><dd>同版整谱已在页面时，用一次遍历得到全局、手数段与首题。点击到首屏统计绘制 P95 ≤ 200 毫秒。棋风区单独等核对。切换段落 P95 ≤ 100 毫秒，新增引擎查询为零。</dd>
+<dt>P1　看进度</dt><dd>当前可见报告每轮读取结束约 1 秒后再查。复用任务进度消息，限频至每秒至多一条常规更新。已关闭的面板不轮询。终态或重连再读完整快照，进度过期时标核对中。</dd>
+<dt>全程保护对局</dt><dd>同一引擎每次只提交一个低优先级查询。估算并行时，前台短查询 P95 相对独跑增加不超过较大者（25 毫秒或基线的 15%）。取消后 1 秒内停止新派发，已在途结果不得发布。</dd>
+</dl>
+<p class="refs">原始证据见同目录 evidence.json 与 docs/engineering/performance.md 的 R13 重复性一节。12 月 28 日旧版 CPU 150 秒目标不适用于当前八方向版本。<span class="web"> <a href="evidence.json">本次记录</a>　<a href="../../engineering/performance.md">工程记录</a></span></p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>07 / 12</span></footer>
+</section>
+
+<section id="states">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>任务交互　无需守着弹窗</span></header>
+<h2>算哪一方由棋手选，关掉报告也能看进度</h2>
+<p class="intro">双方都满足条件时，现版会一起算。建议保留原按钮，并提供两个只算一方的选择。先选练习对象不会自动发起估算。</p>
+<figure><img class="shot" src="figures/running.png" alt="任务状态展示已完成 240 次，共 640 次，可关闭面板或在所有页面取消"><figcaption>交互示意。正式进度按完整查询对计数。至少完成 30 次且经过 3 秒，再用近 30 次均值给出剩余时间。排队时只说明正在等待，估算时间随负载更新。</figcaption></figure>
+<h3>把关闭、取消和补算区分开</h3>
+<p>关闭回到原手数，复盘入口短暂显示「双方棋力 · 38%」，完成后改成「双方棋力 · 已完成」。仅在本页当前谱显示，同谱另一页先核对再跟随。入口宽度预留，避免棋盘跳动。完成不弹窗、不抢焦点。断线显示核对中，不自行重发。</p>
+<p>取消明确说明会影响所有页面，确认框默认返回。之后可以从头重试该任务。若已单独完成黑棋，再估白棋时保留黑棋结果。取消白棋不会清掉已完成的黑棋。服务重启后不自动恢复估算。</p>
+<h3>异常状态也要给出可执行的下一步</h3>
+<div class="web panel" style="margin:2px 0 16px"><div class="split"><img src="figures/short.png" alt="黑方样本不足，仅可估算白方" style="width:100%"><div><h4>交互稿中的状态</h4><p><a href="index.html?state=ready">两方都可估算</a>　<a href="index.html?state=running">后台估算</a>　<a href="index.html?state=short">样本不足</a>　<a href="index.html?state=ai">人机对局</a>　<a href="index.html?state=blank">区分度不足</a>　<a href="index.html?state=model">未安装模型</a>　<a href="index.html?state=whole">整谱未完成</a>　<a href="index.html?state=stale">分析已更新</a>　<a href="index.html?lang=en">英文界面</a></p></div></div></div>
+<table class="tight">
+<thead><tr><th style="width:23%">状态</th><th style="width:39%">第一条可见反馈</th><th>下一步与限制</th></tr></thead><tbody>
+<tr><td>整谱尚未发布</td><td>“已完成 72 / 181 个局面”</td><td>可回放。暂停则继续，失败则重试。暂选题留在复盘区，不提前出整局数字。</td></tr>
+<tr><td>只有一方合格</td><td>“黑棋符合 31 手，至少需 32 手”</td><td>给白方 320 次入口。黑方保留整谱统计与重下。已知 AI 一方只列身份和统计。</td></tr>
+<tr><td>特殊棋谱</td><td>例如“13 路棋谱可看实战表现”</td><td>按实际条件解释限制，不引导安装模型。结果未知时只依据已记录着法。</td></tr>
+<tr><td>模型未安装</td><td>“棋风估算需要人类模型”</td><td>仅合格时提供管理入口。返回后核对，不自动下载、切换或开始计算。</td></tr>
+<tr><td>区分度不足</td><td>“已取 32 手，几档选点相近”</td><td>保留已完成状态与另一方结果。建议看其他棋局。引擎错误另行重试。</td></tr>
+<tr><td>异谱忙或失效</td><td>“另一盘正在估算”或“分析已更新”</td><td>异谱稍后重试。失效阻止出题和定位，只读更新。换了原谱则从第 0 手重读。</td></tr>
+</tbody></table>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>08 / 12</span></footer>
+</section>
+<section id="build">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>可行性　分两次交付，单独观察收益</span></header>
+<h2>先复用整谱，再把估算按棋色拆开</h2>
+<p class="intro">当前每方取 32 手，每手查 10 档。只看一方时能省下一半查询，不需要回退到随机方向，也不用把同一台机器的两个分析槽都占满。</p>
+<figure><img class="shot" src="figures/ready.png" alt="整谱已就绪时既可立即重下，又可选择估算双方、只估黑棋或只估白棋"><figcaption>“待估算”合并预览。分段和练习为首轮方案，主动选估算对象在第二轮接入。新选择只改变模型查询范围，不会把某方标为本人。</figcaption></figure>
+<h3>P0 计算分段，P1 减少完整状态的重复读取</h3>
+<p>保留完整整谱校验，按现在的评级和选题函数统计。进度只传任务身份、序号、计数、状态与剩余秒数，不能携带中间档位。只有已知作业的顺序通知能更新入口。序号缺口、切回、终态、回看、出题前执行完整只读核对。断开订阅不等于取消。</p>
+<p>状态读取实测中的 53 毫秒来自核对近 99 MB 权重的摘要。减少重复完整读取可以减轻开销，但不等于模型推理提速。继续在启动、正式快照和发布时核实内容，每次短查询仍检查实例与文件状态。测量完整读取次数、前台延迟和失效发现时间。</p>
+<h3>P1 允许按棋色补齐同一份估算</h3>
+<p>服务仍只有一个活动任务。同版本、同依据、相同范围复用。请求范围已包含在运行任务中则跟随。不同范围不暗中扩充，提示等待后补算。完整的单方终态按棋谱、整谱内容、引擎、权重、标尺、采样及棋色保存，本服务内仍至多 16 份谱。</p>
+<p>原生双方任务到整体终态才发布。单方任务先完成才能独立显示。新任务按缺失方计分母，复用方显示已完成。取消核对任务号、范围与依据。重算、清理、更换引擎、换谱或原始数据变化立即撤下旧结果。协议、校验和中英文同步升级。</p>
+<p class="note">后续可用独立盲测集比较专用小模型。需同时验证误差、拒报率、区间宽度及前台开销，再考虑提供单独标注的快速估计。</p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>09 / 12</span></footer>
+</section>
+
+<section id="method">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>可信度　选择标尺与验证方式</span></header>
+<h2>单局看选点，多局看自己，平台段位另做校准</h2>
+<p class="intro"><a href="https://github.com/lightvector/KataGo/blob/v1.19.0/docs/Analysis_Engine.md#human-sl-analysis-guide">KataGo Human SL</a> 给出指定档位下选到某个点的可能性。同一着法可以很常见，同时损掉不少目。档位回答“像谁下的”，损目回答“这手代价多大”。</p>
+<table class="tight">
+<thead><tr><th style="width:22%">标尺</th><th style="width:39%">可给棋手的结论</th><th>使用条件</th></tr></thead><tbody>
+<tr><td>本局人类棋风</td><td>“白棋本局选点接近 1K–1D，取样 32 手。”</td><td>现版实验功能。身份、输赢、对方结果和练习记录不进入预测，不判黑白谁更强。</td></tr>
+<tr><td>个人近况</td><td>“近 5 局中有 4 局，后 60 手比前 60 手均损高。查看相应局面。”仅为文案例。</td><td>建议先做可核验的个人统计，列出实用盘数和排除原因。没有足够的同类棋局则不报趋势。</td></tr>
+<tr><td>野狐参考</td><td>独立显示预测区间、样本时期和适用范围。界面注明“野狐参考，非平台定级”。</td><td>同站同期真人互先谱，持有可验证的历史段级和使用许可。按时控、强弱层分别评估。</td></tr>
+<tr><td>OGS 参考</td><td>单独标注 OGS。不能由野狐加减若干级得出。</td><td>利用当时等级分及其偏差筛选有效标签。另做训练和盲测，不和野狐混报命中率。</td></tr>
+</tbody></table>
+<h3>为什么要按棋手留出盲测集</h3>
+<p><a href="https://proceedings.iclr.cc/paper_files/paper/2025/file/17a1a1439421f1837e10cd612bf92861-Paper-Conference.pdf#page=6">ICLR 2025 的围棋实验</a>将野狐 5K 到 9D 分为 11 组，先研究同档棋局的集合。另一项<a href="https://arxiv.org/pdf/2505.00279#page=13">多水平策略研究预印本，第 6 节表 4</a>比较了同档随机混抽与单人抽样。下图是后者同一方法、15 个对局样本、精确命中组别的差别。</p>
+<div class="bars"><span>同档随机混抽</span><div><i style="width:89.4%"></i></div><b>89.4%</b><span>同一位棋手</span><div><i style="width:63.2%"></i></div><b>63.2%</b></div>
+<p class="note">使用所链预印本版本，组别并非等距段级。该结果不代表如弈准确率。<a href="https://vlabos.com/go/rank.html">Go Lab 公布的 542 盘留出测试</a>也显示不同目标的取舍。18 组精确命中从 27.49% 降至 24.54%，偏差不超过两组则从 74.17% 提高到 80.26%。不能只报后一个数字。</p>
+<h3>建议先验证“能否可靠地说出一个范围”</h3>
+<p>每个平台先用至少 300 盘获授权棋谱摸底，按棋手群体和时间分训练、校准、盲测。重复棋谱、同一盘黑白两方、跨集棋手与其别名隔离。标签只供评测。比较单局、同一人 5 局和 10 局，固定分层样本量后另收未见盲测数据。</p>
+<div class="panel"><h4>候选上线门槛，尚未验证</h4>先报合格方中出档比例，再报有档区间覆盖同期标签的比例与跨度。建议分别达到 60%、80% 和中位跨度 ≤ 3 个平台级差。另列超出区间 5 级以上占比、端点偏差、各层样本量和按棋手重采样的误差区间。样本稀疏或表现不稳的档位不发布。</div>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>10 / 12</span></footer>
+</section>
+<section id="trend">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>后续价值　从一次重下到个人近况</span></header>
+<h2>把“最近好些了吗”落到同一组棋局上</h2>
+<p class="intro">优先对照本人在相近条件下的实战表现。棋风范围不取中点，序号不做算术平均。棋手能从汇总回到每一盘和每一手，自己判断变化来自哪里。</p>
+<div class="panel dark" style="margin-top:0">
+<h4>个人近况示例　以下为虚构数据</h4>
+<p>19 路互先慢棋，最近 10 局。与前 5 局相比，后 5 局平均每手损目中位数从 1.6 目降至 1.2 目。后 5 局中有 4 局的最后 60 手均损高于最初 60 手。</p>
+<p>可选「查看这 4 局」或「重下最近一局」。点击“为什么只算 10 局”可查被排除的棋谱。此处仅陈述表现，尚不能断言已经涨棋。</p>
+</div>
+<h3>每次纳入，都让棋手知道依据</h3>
+<dl class="recap">
+<dt>主动加入</dt><dd>先提供本次会话的多选比较。用户逐盘确认本人执色，可信本机人机谱可预选真人。其他导入谱不按姓名自动绑定。同一开局和主线的重复副本默认只算一次，允许查看来源和移除。</dd>
+<dt>条件一致</dt><dd>同路数、让子情况、规则与贴目、用时类别、对手类型、分析模型和预算。AI 对手按档位分组。快棋、教学、已知提示局和未知条件分开，无法确认日期的棋不进入“最近”。</dd>
+<dt>怎样比较</dt><dd>默认列至多 10 局。少于 5 局只列单局，5–9 局看本组中位数，满 10 局再比相邻两组各 5 局。每局等权，列出每局分母和四分位范围。近况比首尾时要求整局至少 120 手，两个窗口各有 20 手可评。</dd>
+<dt>练习与留存</dt><dd>选中一局先检查原谱版本再读题，完成后回原谱。只有主动收藏才写入既有复练库。未评分、直接看答案与真正重下分开。练习成绩不能倒推本局水平。</dd>
+<dt>数据控制</dt><dd>第一阶段不落盘，不把导入谱带入长期画像。若以后要保存个人列表，另做显式开启、查看、清除和备份设计。重算导致条件变化时提示重新分组。原谱、恢复记录和学习记录分开保护。</dd>
+</dl>
+<h3>用低成本试验决定是否继续</h3>
+<div class="experiment">
+<div><h4>个人对照有没有用</h4><p>招募能提供 10 局近期棋谱的棋手，先请其说出一个想改的问题，再允许查看汇总。观察能否讲清变化、主动打开证据并选出训练题。</p></div>
+<div><h4>平台名称值不值得做</h4><p>同一示例分别展示人类棋风、个人近况和明确标注为概念的野狐或 OGS 参考，随机排列。询问哪种会改变下一步练习，记录错认官方定级的比例。</p></div>
+</div>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>11 / 12</span></footer>
+</section>
+
+<section id="release">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo">
+  <path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/>
+  <path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/>
+  <circle cx="44" cy="20" r="3.4" fill="#85d9c7"/>
+  <circle cx="20" cy="20" r="12" fill="#101f2a"/>
+  <circle cx="44" cy="44" r="12" fill="#fffcf2"/>
+</svg>如弈 · IfGo</span><span>决策与验收　建议按结果分批交付</span></header>
+<h2>以棋手能否看懂、愿否重下一手验收</h2>
+<p class="intro">首要指标是有题报告的主动重下完成率。估算按钮点击率和出档数量用于排障。单次打开时长变短，可能恰好说明棋手更快找到了想练的棋。</p>
+<table class="tight">
+<thead><tr><th style="width:18%">交付顺序</th><th style="width:40%">范围与依赖</th><th>继续投入的条件</th></tr></thead>
+<tbody>
+<tr><td>P0<br>报告与重下</td><td>先做分段、题面、文案、等待与无结果状态。复用原谱和练习，保留旧估算算法。前端、产品设计、测试共同核对手数与窄屏。</td><td>棋力区间、统计与现版同源一致。重下无泄题，回局与棋钟可达。达到第 7 页首屏与切段预算。</td></tr>
+<tr><td>P1<br>后台与单方</td><td>先接进度通知，再按色估算、补算与复用。需后端任务身份、协议、前端接纳及异常回归。可独立关闭单方选择。</td><td>同机同谱首次两方 640 次，单方 320 次，补另一方仅加 320 次，再看零次。单方中位用时 ≤ 双方的 65%，前台不超预算。</td></tr>
+<tr><td>P2<br>个人与标尺</td><td>先试会话内多谱比较，独立开展真人样本研究。平台参考按站点验收。未经验证保持实验性表述。</td><td>棋手能找到比较所用棋谱，排除不合条件的谱，复现一条结论。校准不达标的平台不开放。</td></tr>
+</tbody></table>
+<h3>先做 8 人任务测试，再决定是否扩大试用</h3>
+<p>计划各招 4 位级位和段位棋手，兼顾本地人机与外部导谱。新旧稿交叉顺序，匹配两份难度接近的棋谱。无引导下找出一处值得重下的局面，解释范围，关闭后台任务面板再找到结果。另给一盘无档位的短谱和一次明确取消。</p>
+<p><b>试用门槛</b>　至少 7 人在 15 秒内找到重下入口，并能说清棋风档只反映本局选点。8 人均能区分关闭和取消。记录每个错认段位、误触看谱、跳错棋色或找不到进度的过程。小样本只发现问题，不估总体提升。</p>
+<h3>后续对照与发布检查</h3>
+<dl class="recap">
+<dt>核心指标</dt><dd>分母为一周内打开过有可练题报告的“人、谱”组合数，分子为从报告进入、揭晓前提交合法选择且看到对照的组合数。重复去重，直接揭晓不计入，未评分单列。先量基线，按人随机分组，目标提高 10 个百分点，预先确定样本量与观察期。</dd>
+<dt>性能与稳定</dt><dd>每个支持后端至少 20 份不同有效谱，分冷启动、温启动和前台并发。记录全部耗时、中位和 P95。另用 30 盘固定版本各独立重跑三次，比较出档率、端点与范围变化。单方和双方同源结果不一致则暂停放量。</dd>
+<dt>保护与回退</dt><dd>测双页取消、断线、换引擎、同名换谱、计时局、无可评与无题。验证双语 320 / 390 / 1366 像素、键盘与高对比度。默认无埋点上传。试验经同意只收匿名汇总。出现旧结果串用、泄题或误写学习记录即退回原报告。</dd>
+</dl>
+<p class="note">交付状态为产品方案与离线原型。已核对构造谱流程和本机样本。未开展真人试用、平台校准或新调度器性能验证。正式开发需另行变更规格、同步双语使用指南并独立验收。</p>
+<footer><span>如弈 · IfGo　棋力评估优化方案</span><span>12 / 12</span></footer>
+</section>
+<script>
+for(const table of document.querySelectorAll("table")){
+ const labels=Array.from(table.querySelectorAll("th"),th=>th.textContent);
+ for(const row of table.tBodies[0].rows)Array.from(row.cells).slice(1).forEach((cell,i)=>cell.dataset.title=labels[i+1])
+}
+</script>
+</body></html>

@@ -72,3 +72,5 @@
 在 `backend/` 运行 `uv run pytest tests/test_strength.py tests/test_difficulty.py tests/test_rules.py`。更换主模型时，安装 Human SL 后可运行 `uv run python scripts/check_ranks.py --rank 10k --pairs 6 --plies 150 --seed 42`。沿应用 `pick_move` 路径交换黑白，在 19 路、贴 7.5 目下以 200 visits 评估截断局面。正值表示快速方领先。结合落点分布和多种子对照解释，不能推算终局胜率或认证棋力。详见 [校准方法与历史结果](../rank-calibration.md)。
 
 同一进程的两个分析线程由 [有界排队与诊断](ai-analysis.md#分析排队与本机诊断) 统一管理。短查询的排队超时与引擎已开始工作后的超时分开。排队饱和不触发引擎切换。
+
+Windows 发行启动器以数据根为工作目录。日志目录在该目录内时使用相对路径传给 KataGo，避免原生命令行转码使含扩展汉字的绝对路径失效。配置和权重路径含补充平面字符时优先使用经同一文件核验的 Windows 短路径。卷禁用短文件名且原生引擎无法识别路径时，请使用不含补充平面字符的程序目录。启动、升级和备份子进程统一开启 UTF-8 输出。

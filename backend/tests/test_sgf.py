@@ -50,3 +50,23 @@ def test_roundtrip():
 
 def test_pass_coords():
     assert to_sgf_coords(None) == ""
+
+
+def test_personal_conditions_preserve_missing_time_and_rule():
+    from ifgo.sgf import parse_sgf  # noqa: PLC0415
+
+    unknown = parse_sgf("(;SZ[9])")
+    assert unknown.stated_main == unknown.stated_rule == unknown.stated_overtime == ""
+    known = parse_sgf("(;SZ[9]RU[Chinese]TM[300]OT[30x3])")
+    assert (known.stated_main, known.stated_overtime, known.stated_rule) == (
+        "300",
+        "30x3",
+        "Chinese",
+    )
+
+
+def test_empty_komi_not_converted_to_explicit_komi():
+    from ifgo.sgf import parse_sgf, validate_import  # noqa: PLC0415
+
+    _, saved = validate_import(b"(;SZ[9]KM[];B[aa])")
+    assert not parse_sgf(saved).stated_komi

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { stateSynchronized } from "../../api";
 import { t } from "../../i18n";
 import { fmtClock } from "../../domain/format";
 import type { GameState } from "../../types";
@@ -7,6 +8,9 @@ const props = defineProps<{ game: GameState | null; clocks: GameState["clocks"];
 const color = computed(() => (props.side === "b" ? 1 : 2));
 const name = computed(() => (props.side === "b" ? "black" : "white"));
 const clock = computed(() => props.clocks[color.value]);
+const verifying = computed(() =>
+  !stateSynchronized.value && props.game?.status === "playing" && !clock.value?.unlimited,
+);
 const thinking = computed(() => props.game?.ai_thinking && props.game.ai_color === color.value);
 const active = computed(() => props.game?.status === "playing" && props.game.to_play === color.value);
 const tag = computed(() => {
@@ -35,7 +39,9 @@ const tag = computed(() => {
     </div>
     <div class="turn-label">
       {{
-        active && game
+        verifying
+          ? t("study.verifying")
+          : active && game
           ? t("play.turn", {
               color: t(side === "b" ? "stone.black" : "stone.white"),
               n: game.moves.length + 1,
@@ -52,13 +58,13 @@ const tag = computed(() => {
       <span
         class="byo-chip"
         :id="'byo-' + side"
-        v-show="thinking || (clock?.in_byo && !clock.unlimited)"
+        v-show="!verifying && (thinking || (clock?.in_byo && !clock.unlimited))"
         :class="{ think: thinking }"
         >{{ thinking ? t("play.thinking") : t("play.byo_n", { n: clock?.byo_periods ?? 0 }) }}</span
       >
     </div>
     <div class="clock" :id="'clock-' + side" :class="{ warn: clock?.in_byo && clock.display <= 15 }">
-      {{ !clock ? "30:00" : clock.unlimited ? "∞" : fmtClock(clock.display, clock.in_byo) }}
+      {{ verifying ? "—" : !clock ? "30:00" : clock.unlimited ? "∞" : fmtClock(clock.display, clock.in_byo) }}
     </div>
   </div>
 </template>

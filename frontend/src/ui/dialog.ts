@@ -53,13 +53,14 @@ document.addEventListener(
   (event) => {
     const dialog = document.querySelector<HTMLElement>("#overlay.show #dialog");
     if (!dialog || document.querySelector("dialog[open]")) return;
+    if (event.target instanceof HTMLCanvasElement && event.target.hasAttribute("data-dialog-keys") && event.key.startsWith("Arrow")) return;
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
       closeDialog();
     }
     if (event.key !== "Tab") return;
-    const items = [...dialog.querySelectorAll<HTMLElement>('button, input, select, summary, canvas[tabindex="0"]')].filter(
+    const items = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, summary, canvas[tabindex="0"]')].filter(
       (e) => !e.matches(":disabled") && e.getClientRects().length,
     );
     const i = items.indexOf(document.activeElement as HTMLElement);

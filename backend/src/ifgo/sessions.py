@@ -145,6 +145,7 @@ class SessionCoordinator:
         """目标已校验且需要的存盘已完成，才交接活动会话。"""
         self.stop_ai()
         self.game = g
+        self.state.saved_record = None
         self.revision = uuid.uuid4().hex
         revision = self.revision
         self.state.invalidate_position()

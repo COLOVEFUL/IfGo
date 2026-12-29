@@ -395,3 +395,19 @@ def test_orphan_attempt_prevents_online_transfer_and_edits(tmp_path):
         assert db.path.read_bytes() == damaged
 
     asyncio.run(run())
+
+
+def test_desk_due_summary(tmp_path, monkeypatch):
+    async def check():
+        app = main.create_app(records=tmp_path, engine=engine())
+        async with running(app):
+            assert (await call(app, "study/due"))["count"] == 0
+            assert not (tmp_path / "study.sqlite3").exists()
+            card = await call(app, "study/exercises", fixture(tmp_path))
+            assert (await call(app, "study/due"))["upcoming"] == card["due"]
+            monkeypatch.setattr(store, "now", lambda: card["due"])
+            assert (await call(app, "study/due"))["count"] == 1
+            await call(app, "study/manage", {"edition": card["edition"], "action": "archive"})
+            assert (await call(app, "study/due"))["count"] == 0
+
+    asyncio.run(check())

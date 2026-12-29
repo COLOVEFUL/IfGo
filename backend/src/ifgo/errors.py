@@ -17,7 +17,9 @@
 复盘新结果未通过校验 review.invalid_result。
 下载长度、SHA-256 或解压内容异常返回 download.integrity，拒绝启用该文件。
 构建或协议不匹配 app.version_mismatch。写操作来源不受信任 app.origin_forbidden。
-游标保存失败 record.cursor_failed。
+游标保存失败 record.cursor_failed。书签和变化笔记 notes.storage、notes.stale、notes.empty。
+棋力评估来源过期 strength.stale，任务占用 strength.busy，不满足条件 strength.ineligible。
+人类权重异常 strength.weights，棋力限制 strength.ai / strength.too_short / strength.unsupported。
 分析等待队列饱和 engine.queue_full，排队超时 engine.queue_timeout。
 非本机同源退出报 app.exit_forbidden，外部托管报 app.exit_unavailable，退出中报 app.exiting。
 """

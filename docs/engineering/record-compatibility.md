@@ -71,3 +71,11 @@
 在 `backend/` 运行 `uv run pytest tests/test_record_import.py tests/test_sgf.py tests/test_review.py tests/test_hints.py tests/test_variations.py`。浏览器复测建议沿用 420 手、1365／1024／900 px 宽、DPR 2，检查首尾点击、缩放和未完成曲线，并检查白先提子、切谱时迟到的响应。
 
 游标写入只更新续看文件，由独立的异步写入任务合并请求。保存接口等待落盘，失败返回 `record.cursor_failed`。内容摘要不匹配的手数不得用于新谱。索引、游标均有独立内容校验，复盘缓存与数据备份见[交付指南](delivery.md)。
+
+`POST /api/records/import` 回执包括实际 UTF-8 副本的 `record_version`，先练入口在显示题面前须核对相同版本。重连期间不以旧缓存自动出题。终局待存完成后，`session.saved_record` 携带本次已发布的棋谱路径和内容版本。重启补存成功但没有活动棋对象时，棋桌仍可进入该局的复盘或先练。切换会话后撤下这个入口，不按列表位置猜测文件。
+
+## 书签与变化笔记
+
+新生成的正式谱用 `IGID` 记录匿名随机局号，避免同日同路径同内容的不同对局共享旁注。正式棋按随机局号写入本机书签，书签核对至该手的带色前缀。终局使用待存文件的相对路径和字节摘要关联书签，重复保存可重试。按双方带色着法的最长公共前缀确定分歧位置，仅保存与原谱有差异的后续着法。旁注文件为棋谱根下的 `.notes-<64 位十六进制摘要>.json`，写入采用临时文件、刷盘及同目录替换。与 SGF 一起按 records 备份，不按索引清理。
+
+`/api/notebook/marks` 读取或更改当前局书签，`/branch` 从已核实的试下提交，`/record` 按版本读取笔记，`/edit` 校验笔记版本并修改文字或确认删除。提交书签和试下笔记须带 revision 与 position_id。

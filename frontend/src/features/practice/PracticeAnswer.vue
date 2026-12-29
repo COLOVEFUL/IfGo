@@ -1,26 +1,47 @@
 <script setup lang="ts">
+import type { BodyOf, RecordDetail, VariationMove } from "../../types";
+import type { KeyMove } from "../../key-moves";
+import SparDialog from "./SparDialog.vue";
 import UiButton from "../../ui/UiButton.vue";
-import { t } from "../../i18n";
+import { onBeforeUnmount, ref, shallowRef } from "vue";
+import { t, errText } from "../../i18n";
+import { studyTime, type Card } from "../study/schedule";
+import { useStudyDirectory } from "../study/useStudyCatalog";
+import { pointLabel, type Feedback } from "./feedback";
+import ComparisonTable from "./ComparisonTable.vue";
 
-import { ref } from "vue";
-import { errText } from "../../i18n";
-const saved = ref(false);
+const sparring = ref(false);
+const exercise = ref<string>();
+const saved = shallowRef<Card>();
 const pending = ref(false);
 const problem = ref("");
+const life = new AbortController();
+onBeforeUnmount(() => life.abort());
+const { changed, refresh, readFailed } = useStudyDirectory(life.signal, (directory) => {
+  if (!exercise.value) return;
+  // 另一页可能已归档、切换有效版本、提前作答或删除。题目身份不随版本变化。
+  saved.value = directory.cards.find((c) => c.exercise === exercise.value && c.active);
+  if (!saved.value) {
+    exercise.value = undefined;
+    problem.value = t("study.removed");
+  }
+});
 const props = defineProps<{
-  collect?: () => Promise<unknown>;
-  before: string;
-  details: string;
+  spar?: { record:RecordDetail; item:KeyMove; request:BodyOf<"/api/review/practice">; first:VariationMove };
+  beforeSpar: () => void;
+  collect?: () => Promise<Card>;
+  feedback: Feedback;
   source: string;
-  rows: { name: string; point: string; delta: string | null; loss?: string }[];
 }>();
 async function save() {
-  if (!props.collect || saved.value || pending.value) return;
+  if (!props.collect || exercise.value || pending.value) return;
   pending.value = true;
   problem.value = "";
   try {
-    await props.collect();
-    saved.value = true;
+    const receipt = await props.collect();
+    if (life.signal.aborted) return;
+    exercise.value = receipt.exercise;
+    await changed();
   } catch (e) {
     problem.value = errText(e);
   } finally {
@@ -31,32 +52,32 @@ async function save() {
 
 <template>
   <h3>{{ t("practice.answer") }}</h3>
-  <div class="compare-list">
-    <p class="compare-before">{{ t("practice.before", { rate: before }) }}</p>
-    <div v-for="row in rows" :key="row.name">
-      <span>{{ row.name }}</span
-      ><b>{{ row.point }}</b>
-      <span
-        v-if="row.delta"
-        class="key-delta"
-        :data-sign="row.delta.startsWith('+') ? 'gain' : row.delta.startsWith('−') ? 'loss' : 'flat'"
-        >{{ t("practice.delta", { delta: row.delta }) }}</span
-      >
-      <em v-if="row.loss">{{ row.loss }}</em>
-    </div>
-  </div>
-  <details>
-    <summary>{{ t("practice.details") }}</summary>
-    {{ details }}<br />{{ source }}
-  </details>
+  <ComparisonTable :feedback="feedback" :source="source" />
   <div class="practice-actions">
+    <UiButton
+      v-if="feedback.mine && feedback.mine.point !== feedback.played.point && feedback.mine.point !== feedback.best.point"
+      data-line="mine" class="practice-mine"
+    >{{ t("practice.mine_line", { point: pointLabel(feedback.mine.point, feedback.size) }) }}</UiButton>
     <UiButton data-line="played">{{ t("practice.played_line") }}</UiButton>
     <UiButton data-line="top">{{ t("practice.best_line") }}</UiButton>
   </div>
-  <UiButton id="study-collect" v-if="collect" :disabled="saved || pending" @click="save">
-    {{ t(saved ? "study.saved" : pending ? "study.wait" : "study.collect") }}
+  <UiButton id="spar-open" v-if="spar" @click="beforeSpar(); sparring=true">{{ t("spar.title") }}</UiButton>
+  <SparDialog v-if="spar && sparring" v-bind="spar" @close="sparring=false" />
+  <UiButton id="study-collect" v-if="collect" :disabled="!!exercise || pending" @click="save">
+    {{
+      exercise
+        ? t("study.saved", { home: t("nav.desk"), library: t("study.title") })
+        : t(pending ? "study.wait" : "study.collect")
+    }}
   </UiButton>
-  <small v-if="problem" role="alert">{{problem}}</small>
+  <div v-if="exercise && readFailed" class="study-error" role="alert">
+    {{ t("study.read_failed") }}
+    <UiButton id="study-reload-schedule" @click="refresh">{{ t("study.refresh") }}</UiButton>
+  </div>
+  <div v-else-if="saved" id="study-schedule" role="status">
+    {{ saved.archived ? t("study.in_archive") : t("study.due_at", { date: studyTime(saved.due) }) }}
+  </div>
+  <small v-if="problem" role="alert">{{ problem }}</small>
   <div id="practice-steps" hidden></div>
   <UiButton id="practice-plain">{{ t("practice.solo") }}</UiButton>
   <UiButton id="practice-pair">{{ t("practice.dual") }}</UiButton>

@@ -59,7 +59,10 @@ export async function retrySave(): Promise<void> {
   try {
     const view = await command("/api/game/retry-save", { revision: next.revision });
     if (session?.revision !== next.revision) return;
-    if (order.http(view)) setSession(view.session);
+    if (order.http(view)) {
+      if ((view.game?.status === "ended" || view.session?.saved_record) && isScreen("menu")) syncMenuGame(view.game, view.session);
+      else setSession(view.session);
+    }
     const remaining = error === "trial.save_failed" ? view.session?.trial_error : view.session?.error;
     if (!remaining) toast(t("save.retry_ok"));
     else toast(errPayloadText({ code: remaining, args: {} }), true);

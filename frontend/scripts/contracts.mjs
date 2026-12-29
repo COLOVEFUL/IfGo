@@ -53,7 +53,7 @@ function check(s) {
     default: throw new Error("未处理的帧类型 "+JSON.stringify(s));
   }
 }
-const guards = ["Usage","StudyCatalog","StudyExport","Card","Comparison","Question","WsEvent","SessionView","GameReply","ReviewControlReply","HintFrame","HintPosition","VariationFrame","TerritoryData","PracticeReply","ErrPayload","ReviewAnalysis","GameState"];
+const guards = ["StrengthSnapshot","Usage","DueSummary","Notebook","SparReply","StudyCatalog","StudyExport","Card","Comparison","Question","WsEvent","SessionView","GameReply","ReviewControlReply","HintFrame","HintPosition","VariationFrame","TerritoryData","PracticeReply","ErrPayload","ReviewAnalysis","GameState"];
 for (const key of guards) check({$ref:key});
 const guardsTarget = "src/generated/guards.ts";
 const code = "// 自动生成。请运行 npm run contracts，勿手改。\n" +

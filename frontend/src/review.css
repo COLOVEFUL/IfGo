@@ -1,5 +1,5 @@
 /* 单盘研习。左边看下一手，右边的本手、整谱与练习不随推荐开关换位。 */
-.review-players { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:7px }
+.review-players { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto; align-items:center; gap:7px }
 .review-players .p-name { font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .review-context,.curve-heading,.rv-hand,.rv-estimate,.curve-axis,.job-buttons { display:flex; align-items:center; justify-content:space-between; gap:5px; flex-wrap:wrap }
 #rv-turn { font:700 clamp(20px,1.55vw,26px)/1.3 var(--serif) }
@@ -165,4 +165,13 @@
   #screen-review .hint-choice { min-height:30px }
   #screen-review.viewing-pv .review-live { display:flex; grid-row:2/4 }
   #screen-review.viewing-pv .review-side { display:none }
+}
+
+#rv-strength { min-height:30px; padding:4px 8px; font-size:13px; color:var(--jade); background:var(--soft); }
+#screen-review.viewing-pv #rv-strength { visibility:hidden }
+@media(max-width:1030px),(max-height:540px) {
+  #rv-strength { display:none }
+  #screen-review .review-players { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) }
+  #rv-strength-mobile { font-size:13px;color:var(--jade);min-height:40px }
+  .rv-tabs button { overflow-wrap:anywhere; min-width:0; padding-inline:2px }
 }

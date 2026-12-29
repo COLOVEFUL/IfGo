@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import logging
 import uuid
 
@@ -21,9 +22,11 @@ from ifgo.inputs import (
 )
 from ifgo.library import library_index
 from ifgo.record_import import EXTENSIONS, import_text
-from ifgo.records.source import _load_record, _read_review_analysis, _record_key
+from ifgo.records import notes
+from ifgo.records.source import _load_record, _record_key, human_side, published_analysis
 from ifgo.runtime import current_state
 from ifgo.transport_errors import map_failures
+from ifgo.wire.notes import BranchRequest, EditNote, MarkRequest, Notebook
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -103,9 +106,13 @@ async def import_record(request: Request, filename: str) -> dict:
     folder = runtime.records_dir() / "imported"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"{uuid.uuid4().hex}.sgf"
-    target.write_text(text, encoding="utf-8", newline="")
+    data = text.encode("utf-8")
+    target.write_bytes(data)
     current_state().refresh_records()
-    return {"file": target.relative_to(runtime.records_dir()).as_posix()}
+    return {
+        "file": target.relative_to(runtime.records_dir()).as_posix(),
+        "record_version": hashlib.sha256(data).hexdigest(),
+    }
 
 
 @router.get(
@@ -117,18 +124,19 @@ async def import_record(request: Request, filename: str) -> dict:
 async def record_detail(file_path: str) -> dict:
     g, f, version = await asyncio.to_thread(_load_record, file_path)
     file_path = _record_key(f)
-    analysis = await asyncio.to_thread(_read_review_analysis, f, g)
-    if analysis and analysis.get("record_version", version) != version:
-        analysis = None
-    if analysis:
-        # 完整旧缓存可能只有可靠的根值。可选元数据不能影响原谱回放。
-        analysis = wire.cached_analysis(analysis)
+    analysis, revision = await asyncio.to_thread(published_analysis, f, g, version)
     return {
         "file": file_path,
         "record_version": version,
-        "player_color": g.player_color
-        if not file_path.replace("\\", "/").startswith("imported/")
-        else None,
+        "player_color": human_side(g, file_path),
+        "conditions": {
+            "stated_komi": g.stated_komi,
+            "rule": g.stated_rule,
+            "main": g.stated_main,
+            "overtime": g.stated_overtime,
+            "handicap": g.handicap,
+        },
+        "analysis_revision": revision,
         "takeover_with_move": True,  # 旧服务会静默忽略 point，前端据此启用点击试下
         "size": g.size,
         "komi": g.komi,
@@ -141,3 +149,33 @@ async def record_detail(file_path: str) -> dict:
         "moves": [{"color": c, "point": p} for c, p in g.moves],
         "analysis": analysis,
     }
+
+
+@router.get("/api/notebook/marks")
+@map_failures
+async def marks(position_id: str) -> Notebook:
+    return notes.protect(notes.bookmarks, position_id)
+
+
+@router.post("/api/notebook/marks")
+@map_failures
+async def mark(req: MarkRequest) -> Notebook:
+    return notes.protect(notes.bookmarks, req.position_id, req)
+
+
+@router.get("/api/notebook/record")
+@map_failures
+async def record_notes(file: str, record_version: str) -> Notebook:
+    return notes.protect(notes.notebook, file, record_version)
+
+
+@router.post("/api/notebook/branch")
+@map_failures
+async def branch(req: BranchRequest) -> Notebook:
+    return notes.protect(notes.save_line, req)
+
+
+@router.post("/api/notebook/edit")
+@map_failures
+async def edit_note(req: EditNote) -> Notebook:
+    return notes.protect(notes.edit_line, req)

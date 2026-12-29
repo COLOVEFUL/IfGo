@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -57,6 +58,8 @@ def _files(folder: Path):
 
 
 def _part(name: str) -> str | None:
+    if re.fullmatch(r"records/\.notes-[0-9a-f]{64}\.json", name):
+        return "records"
     if name == "records/study.sqlite3":
         return "study"
     if name == "engines/choice.json":

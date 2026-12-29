@@ -22,6 +22,7 @@ import { shallowReactive } from "vue";
 import { errPayloadText, errText, t } from "../i18n";
 import type {
   PositionHints,
+  RecordDetail,
   WsEvent,
 } from "../types";
 import { coordName } from "../domain/format";
@@ -34,7 +35,10 @@ import { createHintController } from "../features/review/hint-controller";
 import { createTakeover } from "../features/review/takeover";
 import { createRecordLoader } from "../features/review/record-loader";
 import { createCursor, CURSOR_KEY, readCursor } from "../features/review/cursor";
+import { firstState, type FirstState } from "../features/review/practice-entry";
 import { ReviewFlow } from "../features/review/flow";
+import type { ReportContext } from "../features/review/useStrength";
+import type { KeyMove } from "../key-moves";
 
 const flow = new ReviewFlow();
 const BLACK = 1;
@@ -83,6 +87,9 @@ export function hasReviewSource(file: string): boolean {
 
 type ReviewTab = "live" | "keys" | "chart";
 export interface ReviewModel {
+  first: FirstState | null;
+  report: ReportContext | null;
+  strength: ReportContext | null;
   hints: boolean;
   territory: boolean;
   tab: ReviewTab;
@@ -101,6 +108,9 @@ export interface ReviewModel {
   move: ReturnType<typeof describeMove>;
 }
 export const reviewModel = shallowReactive<ReviewModel>({
+  first: null,
+  report: null,
+  strength: null,
   hints: false,
   territory: false,
   tab: "live",
@@ -117,7 +127,7 @@ export const reviewModel = shallowReactive<ReviewModel>({
   marks: "",
   move: undefined,
 });
-const { projectJob, acceptSnapshot, syncReview, startAnalysis } = createAnalysisController(flow, {
+const { projectJob, acceptSnapshot, syncReview, startAnalysis, reloadAnalysis } = createAnalysisController(flow, {
   api, command, visible, toast, errText, errPayloadText, t, render, updateButtons,
 });
 const clearBoard = () => view.current.board.setHints(null);
@@ -139,8 +149,11 @@ const { load, invalidateReads } = createRecordLoader(flow, {
     syncHints();
     void syncReview(true);
   },
-  beforeLoad() { flushCursor(); view.current.practice.close(); },
-  loadedEvent: () => window.dispatchEvent(new Event("review-loaded")),
+  beforeLoad() { reviewModel.first = null; outdatedReport = null; reviewModel.report = null; flushCursor(); view.current.practice.close(); },
+  loadedEvent() {
+    if (reviewModel.first) reviewModel.first = { ...reviewModel.first, loading: false };
+    window.dispatchEvent(new Event("review-loaded"));
+  },
   leave: () => showScreen("menu", "records"),
   forget() {
     reviewModel.hasRecord = false;
@@ -153,8 +166,57 @@ function chooseTab(tab: ReviewTab) {
   reviewModel.tab = tab;
   document.getElementById("screen-review")!.scrollTop = 0;
 }
+let outdatedReport: ReviewFlow["detail"] = null;
+
+async function rereadReport() {
+  const old = flow.detail;
+  if (!visible() || flow.loading || !old) return;
+  const file = old.file;
+  const current = viewOwner();
+  const request = flow.loadRequest;
+  const result = await reloadAnalysis();
+  if (!current() || !visible() || request !== flow.loadRequest || flow.loading || !result) return;
+  if (result === "replaced") {
+    await load(file, flow.curIdx, old.record_version);
+    if (!current() || flow.detail === old || flow.detail?.file !== file || flow.loading) return;
+  }
+  outdatedReport = null;
+  reviewModel.report = reportContext();
+}
+
 export const reviewActions = {
   tab: chooseTab,
+  chooseFirst(side: number) {
+    if (reviewModel.first && !flow.loading) {
+      reviewModel.first = { ...reviewModel.first, side };
+      updateButtons();
+    }
+  },
+  firstControl() {
+    if (!reviewModel.first || flow.loading) return;
+    if (flow.publishing) return;
+    if (flow.publishFailed) void reloadAnalysis();
+    else if (flow.reviewFailed || !flow.reviewRunning) void startAnalysis(false, "resume");
+    else if (flow.reviewRunning) void startAnalysis(false, flow.queueState === "paused" ? "resume" : "pause");
+  },
+  watchFirst() { reviewModel.first = null; updateButtons(); },
+  report() {
+    if (!visible() || reviewModel.disabled || !flow.detail ||
+        document.querySelector("#screen-review.viewing-pv,dialog[open]")) return;
+    if (outdatedReport === flow.detail) void rereadReport();
+    else reviewModel.report = reportContext();
+  },
+  staleReport() { outdatedReport = flow.detail; },
+  rereadReport,
+  closeReport() { reviewModel.report = null; },
+  visit(source: ReportContext, question: KeyMove, list: KeyMove[], retry: boolean) {
+    if (!visible() || flow.loading || !source.record.analysis || source.state !== "done" ||
+        source.record.analysis !== flow.detail?.analysis ||
+        source.record.analysis_revision !== flow.detail.analysis_revision ||
+        flow.reviewRunning || flow.reviewFailed) return;
+    if (retry) view.current.practice.fromReport(question, source.record.analysis, list);
+    else goto(question.n);
+  },
   back: () => showScreen("menu"),
   takeover: () => {
     if (visible()) void doTakeover();
@@ -231,8 +293,20 @@ window.addEventListener(
   "open-review",
   (e) => {
     leaveImportView();
-    const source = (e as CustomEvent<string | { file: string; moves: number; version?: string }>).detail;
+    const source = (e as CustomEvent<string | { file: string; first: true; target?: number; side?: number; version?: string; analysis?: string } | { file: string; recent: true; moves: number; version: string; analysis: string } | { file: string; moves: number; version?: string }>).detail;
     if (typeof source === "string") void load(source);
+    else if ("first" in source) {
+      const pending = load(source.file, 0, undefined, r => !source.version ||
+        (r.record_version === source.version && (!source.analysis || r.analysis_revision === source.analysis)));
+      const request = flow.loadRequest;
+      const old = flow.detail;
+      reviewModel.first = { file: source.file, loading: true, side: source.side, target:source.target, revision:source.analysis };
+      void pending.then(() => {
+        if (request === flow.loadRequest && flow.detail === old) reviewModel.first = null;
+      });
+    }
+    else if ("recent" in source) void load(source.file, source.moves, source.version,
+      r => r.record_version === source.version && r.analysis_revision === source.analysis);
     else if ("version" in source) void load(source.file, source.moves, source.version ?? "");
     else if (flow.detail?.file === source.file && !flow.loading) goto(source.moves);
     else void load(source.file, source.moves);
@@ -264,6 +338,7 @@ window.addEventListener(
   "ifgo-instance",
   () => {
     flow.activeJob = null;
+    flow.publishedJob = undefined;
     flow.controlSerial++;
     flow.invalidateEngine();
     if (flow.detail && visible()) {
@@ -293,6 +368,8 @@ export async function activateReview(): Promise<void> {
 }
 
 export function deactivateReview(): void {
+  reviewModel.first = null;
+  reviewModel.report = null;
   invalidateReads();
   flow.loading = false;
   if (flow.activeJob) projectJob(flow.activeJob);
@@ -328,12 +405,66 @@ function reapplyReview(rebuilding = false): void {
   else goto(flow.curIdx);
 }
 
+function reportContext(): ReportContext {
+  return {
+    record: { ...flow.detail! },
+    state: flow.reviewFailed ? "error" : flow.reviewRunning ? flow.queueState : "done",
+    progress: flow.reviewProgress,
+    job: flow.activeJob?.job_id,
+    filter: view.current.practice.currentFilter().side,
+  };
+}
+
+let checkingFirst: FirstState | null = null;
+
+async function confirmFirst(entry: FirstState): Promise<void> {
+  // 棋手选色之前可能已经换谱。实际弹题前做最后一次只读校验，进度更新共用本次读取。
+  const record = flow.detail!;
+  const job = flow.activeJob?.job_id;
+  const order = flow.controlSerial;
+  const pending = { ...entry, checking:true, failed:false };
+  checkingFirst = reviewModel.first = pending;
+  const current = () => visible() && reviewModel.first === pending && record === flow.detail;
+  try {
+    const fresh = await api<RecordDetail>("/api/records/" + encodeURIComponent(record.file), undefined, flow.reads.signal);
+    if (!current()) return;
+    if (fresh.file !== record.file || fresh.record_version !== record.record_version) {
+      reviewModel.first = { ...entry, changed:true };
+    } else if (order !== flow.controlSerial || job !== flow.activeJob?.job_id || flow.publishing) {
+      reviewModel.first = entry;
+    } else if (!flow.reviewRunning && fresh.analysis_revision !== record.analysis_revision) {
+      reviewModel.first = { ...entry, changed:true };
+    } else {
+      reviewModel.first = firstState(flow, entry, (side, tentative) =>
+        view.current.practice.startFirst(side, tentative, entry.target));
+    }
+  } catch(e) {
+    if (current()) {
+      reviewModel.first = { ...entry, failed:true, checking:false, running:false };
+      flow.publishFailed = true;
+      toast(errText(e), true);
+    }
+  } finally {
+    if (checkingFirst === pending) checkingFirst = null;
+    if (visible() && flow.detail === record && reviewModel.first !== pending) updateButtons();
+  }
+}
+
 function updateButtons(): void {
   // 退出可能先于试下接管的请求收尾，旧组件已卸载。
   if (untilExit.aborted) return;
+  if (reviewModel.first && reviewModel.first !== checkingFirst && !reviewModel.first.changed &&
+      !reviewModel.first.loading && visible() && !flow.loading && flow.detail) {
+    const entry = reviewModel.first;
+    const next = firstState(flow, entry, (side) => view.current.practice.hasFirst(side, entry.target));
+    if (next) reviewModel.first = next;
+    else void confirmFirst(entry);
+  }
   const disabled = !flow.detail || flow.loading || flow.takeoverPending;
-  reviewModel.position = { moves: flow.detail?.moves ?? [], index: flow.curIdx, analysis: flow.analysis, locked: !flow.detail || flow.loading };
+  reviewModel.position = { moves: flow.detail?.moves ?? [], index: flow.curIdx, analysis: flow.analysis, locked: !flow.detail || flow.loading || !!reviewModel.first };
   reviewModel.disabled = disabled;
+  reviewModel.strength = disabled ? null : reportContext();
+  if (reviewModel.report) reviewModel.report = reviewModel.strength;
   reviewModel.canTakeover = !disabled && !!flow.detail?.record_version;
   view.current.sidebar.task(
     taskView({

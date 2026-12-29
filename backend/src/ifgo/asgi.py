@@ -14,6 +14,7 @@ _CANCELLABLE = {
     ("GET", "/api/game/territory"),
     ("GET", "/api/review/hint"),
     ("POST", "/api/review/practice"),
+    ("POST", "/api/review/spar"),
 }
 
 

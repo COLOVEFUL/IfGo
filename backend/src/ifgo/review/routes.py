@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 
 from ifgo import contracts as wire
 from ifgo import settings
 from ifgo.analysis_queue import on_engine
 from ifgo.contracts import NDJSON, PracticeReply, ReviewControlReply, ReviewQuickHint
-from ifgo.errors import err_detail
+from ifgo.errors import OperationError, err_detail
 from ifgo.hint_response import hint_data
 from ifgo.hints import start_bound
 from ifgo.katago import EngineError, EngineManager, KataGoEngine
-from ifgo.practice import PracticeReq, evaluate_choice
+from ifgo.practice import PracticeReq, SparReq, evaluate_choice, spar_reply, validate_choice
 from ifgo.records.identity import RecordStamp
 from ifgo.records.source import (
     _load_record,
@@ -29,6 +30,7 @@ from ifgo.review.jobs import ReviewReq  # noqa: TC001
 from ifgo.rules import opponent
 from ifgo.transport_errors import map_failures
 from ifgo.variations import variation_stream
+from ifgo.wire.review import SparReply
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -53,6 +55,7 @@ class ReviewAPI:
             self.review_hint
         )
         self.router.post("/practice", response_model=PracticeReply, responses=NDJSON)(self.practice)
+        self.router.post("/spar", response_model=SparReply)(self.spar)
         self.router.post("/takeover", response_model=wire.GameReply)(takeover)
         self.router.post(
             "/analyze", response_model=ReviewControlReply, response_model_exclude_unset=True
@@ -60,6 +63,24 @@ class ReviewAPI:
         self.router.get(
             "/snapshot", response_model=ReviewControlReply, response_model_exclude_unset=True
         )(self.review_snapshot)
+
+        self.router.get("/strength", response_model=wire.StrengthSnapshot)(self.strength_snapshot)
+        self.router.post("/strength", response_model=wire.StrengthSnapshot)(self.strength_control)
+
+    @map_failures
+    async def strength_snapshot(
+        self,
+        response: Response,
+        file: str = Query(min_length=1),
+        record_version: str = Query(min_length=1),
+        analysis_revision: str = Query(min_length=1),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        return await self.current().strength.read(file, record_version, analysis_revision)
+
+    @map_failures
+    async def strength_control(self, req: wire.StrengthRequest):
+        return await self.current().strength.control(req)
 
     @map_failures
     async def review_analyze(self, req: ReviewReq):
@@ -150,10 +171,8 @@ class ReviewAPI:
         response.headers["Cache-Control"] = "no-store"
         return data
 
-    @map_failures
-    async def practice(self, req: PracticeReq) -> dict | StreamingResponse:
+    async def _practice_data(self, req: PracticeReq):
         state = self.current()
-        pinned = state.engine.engine
         sgf, path, version = _load_record(req.file)
         if version != req.record_version or req.n > len(sgf.moves):
             raise HTTPException(409, err_detail("record.stale"))
@@ -165,18 +184,50 @@ class ReviewAPI:
             data = await asyncio.to_thread(_read_review_analysis, path, sgf)
         if not data or not req.matches(data, sgf.size**2):
             raise HTTPException(409, err_detail("practice.unavailable"))
+        if _read_record(req.file)[2] != version:
+            raise HTTPException(409, err_detail("record.stale"))
+        return sgf, path, version, data
+
+    @map_failures
+    async def spar(self, req: SparReq) -> dict:
+        state = self.current()
+        pinned = state.engine.engine
+        sgf, _, _, _ = await self._practice_data(req)
+        if not pinned or not state.engine.is_current(pinned):
+            raise HTTPException(409, err_detail("practice.unavailable"))
+        result = await spar_reply(sgf, req, pinned, state.queries)
+        await self._practice_data(req)
+        if not state.engine.is_current(pinned) or pinned.fingerprint != req.fingerprint:
+            raise HTTPException(409, err_detail("practice.unavailable"))
+        return result
+
+    @map_failures
+    async def practice(self, req: PracticeReq) -> dict | StreamingResponse:
+        state = self.current()
+        pinned = state.engine.engine
+        sgf, path, version, data = await self._practice_data(req)
+        req = req.model_copy(update={"file": _record_key(path)})
         if req.line is None:
             result = await evaluate_choice(sgf, req, data, state.engine, state.queries)
             if _load_record(req.file)[2] != version:
                 raise HTTPException(409, err_detail("record.stale"))
             return result
         color, played = sgf.moves[req.n - 1]
-        first = played if req.line == "played" else data["positions"][req.n - 1]["best"]["point"]
+        if req.line == "mine":
+            # 自选首手也须从开局按完整历史复核，不能把停着当作未作答。
+            first = validate_choice(sgf, req)["point"]
+        else:
+            first = (
+                played if req.line == "played" else data["positions"][req.n - 1]["best"]["point"]
+            )
         if req.point != first:
             raise HTTPException(409, err_detail("practice.unavailable"))
         engine = state.engine.engine
         if (
             not engine
+            or engine is not pinned
+            or not engine.ready
+            or (req.engine_id is not None and engine.instance_id != req.engine_id)
             or not req.fingerprint
             or engine.fingerprint != req.fingerprint
             or engine.model.name != req.model
@@ -184,22 +235,38 @@ class ReviewAPI:
             or settings.review_visits(is_gpu=engine.is_gpu) != req.visits
         ):
             raise HTTPException(409, err_detail("practice.unavailable"))
-        return StreamingResponse(
-            variation_stream(
-                state.engine,
-                sgf.moves[: req.n - 1],
-                [first],
-                limit=10,
-                size=sgf.size,
-                komi=sgf.komi,
-                initial_stones=sgf.initial_stones,
-                initial_player=sgf.initial_player,
-                played_color=color,
-                stamp=RecordStamp(path, version, req.n - 1),
-                queries=state.queries,
-                scope=("practice", req.line, req.model, req.backend, req.visits),
-                pinned=pinned,
-                current=lambda: state.engine.engine is engine,
-            ),
-            media_type="application/x-ndjson",
+        replies = variation_stream(
+            state.engine,
+            sgf.moves[: req.n - 1],
+            [first],
+            limit=req.limit,
+            size=sgf.size,
+            komi=sgf.komi,
+            initial_stones=sgf.initial_stones,
+            initial_player=sgf.initial_player,
+            played_color=color,
+            stamp=RecordStamp(path, version, req.n - 1),
+            queries=state.queries,
+            scope=("practice", req.line, req.model, req.backend, req.visits),
+            pinned=pinned,
+            current=lambda: state.engine.engine is engine,
         )
+
+        async def checked():
+            async for frame in replies:
+                try:
+                    await self._practice_data(req)
+                    valid = (
+                        state.engine.engine is engine
+                        and engine.ready
+                        and engine.fingerprint == req.fingerprint
+                        and (req.engine_id is None or state.engine.is_current(engine))
+                    )
+                except (HTTPException, OperationError):
+                    valid = False
+                if not valid:
+                    yield json.dumps({"error": err_detail("practice.unavailable")}) + "\n"
+                    return
+                yield frame
+
+        return StreamingResponse(checked(), media_type="application/x-ndjson")

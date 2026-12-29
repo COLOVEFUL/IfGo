@@ -2,12 +2,14 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
+from ifgo.review.scale import COLORS, QUERIES, RANKS, SAMPLES, Rank, Scope, StrengthScale
 from ifgo.wire.common import Count, ErrPayload, Ownership, Rate, Side, Wire
 from ifgo.wire.game import LineMove
 
 
 class FileReply(Wire):
     file: str
+    record_version: str = Field(min_length=1)
 
 
 class RecordHeader(FileReply):
@@ -17,7 +19,6 @@ class RecordHeader(FileReply):
     size: int = Field(ge=2, le=19)
     komi: float
     result: str
-    record_version: str = Field(min_length=1)
 
 
 class RecordItem(RecordHeader):
@@ -98,6 +99,15 @@ class VariationFrame(Wire):
     move_count: Count | None = None
     moves: list[LineMove]
     done: bool
+
+
+class SparReply(Wire):
+    record_version: str
+    n: Count
+    engine_id: str
+    moves: list[LineMove]
+    ended: bool
+    visits: Count
 
 
 class PracticeReply(Wire):
@@ -229,7 +239,17 @@ class ReviewAnalysis(Wire):
     record_size: Count | None = None
 
 
+class PlayConditions(Wire):
+    stated_komi: bool
+    handicap: Count
+    rule: str
+    main: str
+    overtime: str
+
+
 class RecordDetail(RecordHeader):
+    conditions: PlayConditions | None = None
+    analysis_revision: str | None = None
     initial_player: Side
     initial_stones: list[Stone]
     player_color: Side | None
@@ -260,3 +280,122 @@ def cached_analysis(data: dict) -> dict | None:
         return ReviewAnalysis.model_validate(projection, strict=True).model_dump(exclude_unset=True)
     except ValidationError:
         return None
+
+
+class StrengthRequest(Wire):
+    file: str = Field(min_length=1)
+    record_version: str = Field(min_length=1)
+    analysis_revision: str = Field(min_length=1)
+    basis: str = Field(min_length=1)
+    action: Literal["start", "cancel"]
+    scope: Scope = "both"
+    job_id: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def target(self):
+        if (self.action == "cancel") != (self.job_id is not None):
+            msg = "取消估算必须指定任务，开始估算不带任务编号"
+            raise ValueError(msg)
+        return self
+
+
+class StrengthSide(Wire):
+    color: Side
+    eligible: Count | None
+    sampled: Count = Field(le=SAMPLES)
+    status: Literal[
+        "ready",
+        "pending",
+        "estimated",
+        "indistinct",
+        "too_short",
+        "unsupported",
+        "ai",
+        "unavailable",
+    ]
+    ranks: list[Rank] = Field(max_length=2)
+    reason: ErrPayload | None = None
+
+    @model_validator(mode="after")
+    def valid_range(self):
+        if len(self.ranks) == 2:
+            lo, hi = map(RANKS.index, self.ranks)
+            if lo >= hi or (lo == 0 and hi == len(RANKS) - 1):
+                msg = "棋力参考区间无效"
+                raise ValueError(msg)
+        if bool(self.ranks) != (self.status == "estimated") or (
+            self.status in {"estimated", "indistinct"}
+            and (self.sampled != SAMPLES or (self.eligible or 0) < SAMPLES)
+        ):
+            msg = "棋力参考与样本不符"
+            raise ValueError(msg)
+        return self
+
+
+class StrengthSnapshot(Wire):
+    file: str
+    record_version: str
+    analysis_revision: str
+    basis: str | None
+    job_id: str | None
+    seq: Count
+    state: Literal["idle", "blocked", "queued", "running", "done", "cancelled", "error"]
+    scale: StrengthScale
+    completed: Count
+    total: Literal[0, 448, 896]
+    scope: Scope | None
+    sides: list[StrengthSide] = Field(min_length=2, max_length=2)
+    error: ErrPayload | None
+    eta: Count | None = None
+
+    @model_validator(mode="after")
+    def consistent(self):
+        colors = COLORS[self.scope] if self.scope else ()
+        if (
+            [s.color for s in self.sides] != [1, 2]
+            or self.completed > self.total
+            or self.total != len(colors) * QUERIES
+            or (self.state == "blocked") != (not colors)
+            or bool(colors) != bool(self.basis)
+            or bool(self.job_id) != (self.state not in {"idle", "blocked"})
+            or (self.state == "done" and self.completed != self.total)
+        ):
+            msg = "棋力估算状态不一致"
+            raise ValueError(msg)
+        expected = {
+            "done": {"estimated", "indistinct"},
+            "running": {"pending"},
+            "queued": {"pending"},
+        }.get(self.state, {"ready"})
+        for side in self.sides:
+            targeted = side.color in colors
+            if (
+                (targeted and side.status not in expected)
+                or (not targeted and side.status == "pending")
+                or (
+                    self.state in {"idle", "blocked"} and side.status in {"estimated", "indistinct"}
+                )
+                or (side.status in {"ready", "pending"} and (side.eligible or 0) < SAMPLES)
+                or (side.status not in {"estimated", "indistinct", "pending"} and side.sampled)
+            ):
+                msg = "棋力估算范围与棋色不符"
+                raise ValueError(msg)
+        return self
+
+
+class StrengthEvent(Wire):
+    """仅发布进度。档位结果需要读取核验过的完整快照。"""
+
+    type: Literal["strength_progress"]
+    file: str = Field(min_length=1)
+    record_version: str = Field(min_length=1)
+    analysis_revision: str = Field(min_length=1)
+    basis: str = Field(min_length=1)
+    job_id: str = Field(min_length=1)
+    scope: Scope
+    scale: StrengthScale
+    state: Literal["queued", "running", "done", "cancelled", "error", "invalidated"]
+    seq: Count
+    completed: Count
+    total: Literal[448, 896]
+    eta: Count | None

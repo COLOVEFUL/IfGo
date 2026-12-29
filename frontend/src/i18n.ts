@@ -77,6 +77,9 @@ const ERR_KEY: Record<string, MsgKey> = {
   "record.cursor_failed":"err.cursor_failed",
   "app.exiting": "exit.busy",
   "game.conflict": "err.game_conflict",
+  "notes.storage": "notes.storage",
+  "notes.stale": "notes.stale",
+  "notes.empty": "notes.empty",
   "game.stale": "err.game_stale",
   "recovery.save_failed": "err.save_failed",
   "recovery.invalid": "err.save_invalid",
@@ -84,6 +87,13 @@ const ERR_KEY: Record<string, MsgKey> = {
   "trial.save_failed": "err.trial_save",
   "recovery.result_pending": "err.result_pending",
   "recovery.result_invalid": "err.result_invalid",
+  "strength.stale": "strength.stale",
+  "strength.busy": "strength.busy",
+  "strength.ineligible": "strength.ineligible",
+  "strength.weights": "strength.weights",
+  "strength.ai": "strength.ai",
+  "strength.too_short": "strength.too_short",
+  "strength.unsupported": "strength.unsupported",
   "record.stale": "err.record_stale",
   "space.busy":"space.busy",
   "space.failed":"space.failed",
@@ -136,6 +146,8 @@ const ERR_KEY: Record<string, MsgKey> = {
 
 /** 结构化错误载荷 → 本地化文案；未知码原样显示 code。 */
 export function errPayloadText(p: ErrPayload): string {
+  if (p.code === "engine.exited" && (p.args?.code == null || p.args?.tail == null))
+    return t("err.engine_disconnected");
   const key = ERR_KEY[p.code];
   if (!key) return p.code;
   const params: Record<string, string | number> = {};

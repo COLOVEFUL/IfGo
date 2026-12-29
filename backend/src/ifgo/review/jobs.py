@@ -294,6 +294,7 @@ class ReviewJobs:
                 else await asyncio.to_thread(load_prefix, partial, metadata, total, game.size)
             )
             if prefix or not _review_matches(cached, metadata, game):
+                await self.host.strength.invalidate(req.file)
                 data = metadata | {"positions": prefix}
                 job.analysis, job.progress = data, len(prefix)
                 if prefix:
@@ -375,8 +376,13 @@ class ReviewJobs:
                     "already_running": True,
                     "job": self.snapshot(job, prefix=True),
                 }
+        return await self._start_unless_paused(req, sgf, path, version, pause)
+
+    async def _start_unless_paused(self, req, sgf, path, version, pause):
         if pause:
             return {"kind": "idle", "status": "paused"}
+        if req.force:
+            await self.host.strength.invalidate(req.file)
         self.recent.pop(req.file, None)
         stat = path.stat()
         gate = asyncio.Event()

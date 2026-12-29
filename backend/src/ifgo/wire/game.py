@@ -32,7 +32,13 @@ class TrialSummary(Wire):
     status: Literal["playing", "scoring", "ended"]
 
 
+class SavedRecord(Wire):
+    file: str
+    record_version: str
+
+
 class SessionInfo(Wire):
+    saved_record: SavedRecord | None = None
     revision: str = Field(min_length=1)
     paused: PausedGame | None
     recovered: bool

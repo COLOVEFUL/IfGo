@@ -30,13 +30,16 @@ export function createRecordLoader(flow: ReviewFlow, ports: {
     ++flow.loadRequest;
     ++flow.syncSerial;
     ++flow.controlSerial;
+    flow.publishing = 0;
+    flow.publishFailed = false;
+    flow.publishedJob = undefined;
     flow.pendingControl = null;
     flow.reads.abort();
     flow.reads = new AbortController();
     return flow.loadRequest;
   }
 
-  async function load(file: string, moves = 0, version?: string): Promise<void> {
+  async function load(file: string, moves = 0, version?: string, check?: (detail: RecordDetail) => boolean): Promise<void> {
     beforeLoad();
     const request = invalidateReads();
     flow.loading = true;
@@ -57,6 +60,7 @@ export function createRecordLoader(flow: ReviewFlow, ports: {
       if (request !== flow.loadRequest || !visible()) return;
       missingFiles.delete(file);
       if (loaded.file !== file.replace(/\\/g, "/")) throw new ApiError("record.stale", {});
+      if (check && !check(loaded)) throw new ApiError("record.stale", {});
       // 在此之前保持上次已接纳的棋谱、手数和分析状态，离屏或失败不能切换来源。
       flow.queueState = "done";
       flow.eta = null;

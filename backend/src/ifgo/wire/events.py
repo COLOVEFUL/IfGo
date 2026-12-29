@@ -11,6 +11,7 @@ from ifgo.wire.review import (
     HintFrame,
     ProgressEvent,
     StatusEvent,
+    StrengthEvent,
     VariationFrame,
 )
 
@@ -59,6 +60,7 @@ WsEvent = Annotated[
     StateEvent
     | ClocksEvent
     | StatusEvent
+    | StrengthEvent
     | ProgressEvent
     | DoneEvent
     | ErrorEvent

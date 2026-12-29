@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 from build_info import ROOT, command, select_node, versions
-from launch import SOURCE, inventory, sha, verify
+from launch import SOURCE, build_digest, inventory, sha, verify
 
 CPU = "backend/engines/bundled/eigen-v1.19.0"
 MODEL = "backend/engines/downloaded/g170e-b10c128.bin.gz"
@@ -63,7 +63,7 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def build(destination):
+def build(destination, *, standalone=False):
     select_node()
     tools = versions()
     head = git("rev-parse", "HEAD")
@@ -72,6 +72,8 @@ def build(destination):
     destination = destination.resolve()
     destination.mkdir(parents=True, exist_ok=True)
     name = ("candidate-" if dirty else "IfGo-") + identity["build"]
+    if standalone:
+        name += "-windows-x64-offline"
     result = destination / name
     with tempfile.TemporaryDirectory(dir=destination, prefix=".build-") as tmp:
         work = Path(tmp)
@@ -110,15 +112,24 @@ def build(destination):
         shutil.copyfile(front / "node_modules/vue/LICENSE", stage / "docs/licenses/VUE-LICENSE.txt")
         shutil.copytree(front / "dist", stage / "frontend/dist")
         (stage / "release.json").write_text(json.dumps(identity), "utf-8")
+        runtime = None
+        if standalone:
+            from standalone import add_runtime
+
+            runtime = add_runtime(work, stage)
+            shutil.copyfile(ROOT / "tools/standalone-start.bat", stage / "start.bat")
         manifest = {
             "identity": identity,
             "commit": head,
             "dirty": dirty,
             "format": 1,
             "tools": tools,
+            **({"runtime":runtime} if standalone else {}),
             "frontend_inputs": inputs,
-            "files": inventory(stage),
         }
+        if standalone:
+            (stage / "runtime/build.sha256").write_text(build_digest(manifest), "ascii")
+        manifest["files"] = inventory(stage)
         (stage / "manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n", "utf-8"
         )
@@ -132,4 +143,15 @@ def build(destination):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "dist-app")
-    print(build(parser.parse_args().out))
+    parser.add_argument("--standalone", action="store_true", help="构建自包含 Windows x64 目录和压缩包")
+    args = parser.parse_args()
+    folder = build(args.out, standalone=args.standalone)
+    print(folder)
+    if args.standalone:
+        target = folder.parent / (folder.name + ".zip")
+        if target.exists():
+            raise FileExistsError(target)
+        with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+            archive = Path(shutil.make_archive(str(Path(tmp) / "app"), "zip", folder.parent, folder.name))
+            archive.rename(target)
+        print(target)

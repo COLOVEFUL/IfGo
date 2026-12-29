@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import UiButton from "../../ui/UiButton.vue";
+import FirstPractice from "./FirstPractice.vue";
+import NotebookDialog from "./NotebookDialog.vue";
+import { showDialog } from "../../ui/dialog";
+import StrengthDialog from "./StrengthDialog.vue";
+import { useStrength } from "./useStrength";
+import type { DeskModel } from "../../screens/menu";
 import { isScreen } from "../../app/ports";
 import RecordImport from "../../ui/RecordImport.vue";
 import HintList from "../../ui/HintList.vue";
@@ -12,8 +18,11 @@ import Icon from "../../ui/Icon.vue";
 import { t } from "../../i18n";
 import { useViewActions } from "../../ui/useViewActions";
 import type { ReviewModel, ReviewActions } from "../../screens/review";
-const props = defineProps<{ labels: HintLabels; model: ReviewModel; actions: ReviewActions }>();
+defineEmits<{ engine: [] }>();
+const props = defineProps<{ desk: DeskModel; labels: HintLabels; model: ReviewModel; actions: ReviewActions }>();
 const actions = useViewActions(props.actions, () => isScreen("review"));
+const strength = useStrength(() => isScreen("review") ? props.model.strength : null, () => !!props.model.report);
+const { badge } = strength;
 const { position, total, go, jump, label } = useReviewNavigation(
   () => props.model.position,
   props.model.navigate,
@@ -22,6 +31,8 @@ const move = computed(() => props.model.move);
 </script>
 
 <template>
+  <FirstPractice v-if="model.first" :state="model.first" @side="actions.chooseFirst"
+    @control="actions.firstControl" @watch="actions.watchFirst" @leave="actions.back" />
   <main class="play-main">
     <aside class="panel review-pane review-live">
       <div class="review-players">
@@ -29,6 +40,9 @@ const move = computed(() => props.model.move);
         ><span class="p-name" id="rv-black" :title="model.black">{{ model.black }}</span>
         <span class="stone-ico w"></span
         ><span class="p-name" id="rv-white" :title="model.white">{{ model.white }}</span>
+        <UiButton id="rv-strength" :disabled="model.disabled" @click="actions.report">
+          {{ t("strength.title") }}<span class="strength-badge" v-if="badge"> {{ badge }}</span>
+        </UiButton>
       </div>
       <div class="review-context">
         <strong id="rv-turn">{{ model.turn }}</strong>
@@ -163,6 +177,8 @@ const move = computed(() => props.model.move);
     <UiButton id="rv-takeover" @click="actions.takeover" :disabled="!model.canTakeover">
       {{ t("rv.takeover") }}
     </UiButton>
+    <UiButton id="rv-notes" :disabled="model.disabled" @click="isScreen('review') && model.strength &&
+      showDialog(NotebookDialog, { record: model.strength.record, navigate:model.navigate, analysis: () => model.position.analysis })">{{ t("notes.short") }}</UiButton>
     <UiButton id="rv-back" @click="actions.back">{{ t("rv.menu") }}</UiButton>
   </footer>
   <nav class="rv-tabs" :aria-label="t('review.actions')">
@@ -175,6 +191,11 @@ const move = computed(() => props.model.move);
     <button data-tab="chart" :aria-pressed="model.tab === 'chart'" @click="actions.tab('chart')">
       {{ t("review.graph") }}
     </button>
+    <button id="rv-strength-mobile" :disabled="model.disabled" @click="actions.report">
+      {{ t("strength.title") }}<span class="strength-badge" v-if="badge"> {{ badge }}</span>
+    </button>
   </nav>
   <VariationBar />
+  <StrengthDialog v-if="model.report" :source="model.report" :desk="desk" :tracker="strength"
+    @close="actions.closeReport" @visit="actions.visit" @stale="actions.staleReport" @reload="actions.rereadReport" @engine="$emit('engine')" />
 </template>

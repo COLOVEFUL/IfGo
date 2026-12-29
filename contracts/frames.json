@@ -1760,6 +1760,25 @@
         "title": "Result",
         "type": "object"
       },
+      "SavedRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "record_version": {
+            "title": "Record Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "record_version"
+        ],
+        "title": "SavedRecord",
+        "type": "object"
+      },
       "ScorePreview": {
         "additionalProperties": false,
         "properties": {
@@ -1833,6 +1852,17 @@
             "minLength": 1,
             "title": "Revision",
             "type": "string"
+          },
+          "saved_record": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SavedRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "trial_error": {
             "anyOf": [
@@ -2455,6 +2485,25 @@
         "title": "Result",
         "type": "object"
       },
+      "SavedRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "record_version": {
+            "title": "Record Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "record_version"
+        ],
+        "title": "SavedRecord",
+        "type": "object"
+      },
       "ScorePreview": {
         "additionalProperties": false,
         "properties": {
@@ -2528,6 +2577,17 @@
             "minLength": 1,
             "title": "Revision",
             "type": "string"
+          },
+          "saved_record": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SavedRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "trial_error": {
             "anyOf": [
@@ -4291,6 +4351,25 @@
         "title": "SavedEvent",
         "type": "object"
       },
+      "SavedRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "record_version": {
+            "title": "Record Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "record_version"
+        ],
+        "title": "SavedRecord",
+        "type": "object"
+      },
       "ScorePreview": {
         "additionalProperties": false,
         "properties": {
@@ -4364,6 +4443,17 @@
             "minLength": 1,
             "title": "Revision",
             "type": "string"
+          },
+          "saved_record": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SavedRecord"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "trial_error": {
             "anyOf": [
@@ -4489,6 +4579,115 @@
         "title": "StatusEvent",
         "type": "object"
       },
+      "StrengthEvent": {
+        "additionalProperties": false,
+        "description": "仅发布进度。档位结果需要读取核验过的完整快照。",
+        "properties": {
+          "analysis_revision": {
+            "minLength": 1,
+            "title": "Analysis Revision",
+            "type": "string"
+          },
+          "basis": {
+            "minLength": 1,
+            "title": "Basis",
+            "type": "string"
+          },
+          "completed": {
+            "minimum": 0,
+            "title": "Completed",
+            "type": "integer"
+          },
+          "eta": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta"
+          },
+          "file": {
+            "minLength": 1,
+            "title": "File",
+            "type": "string"
+          },
+          "job_id": {
+            "minLength": 1,
+            "title": "Job Id",
+            "type": "string"
+          },
+          "record_version": {
+            "minLength": 1,
+            "title": "Record Version",
+            "type": "string"
+          },
+          "scale": {
+            "const": "human-profile-v3",
+            "title": "Scale",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "both",
+              "black",
+              "white"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "cancelled",
+              "error",
+              "invalidated"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "enum": [
+              448,
+              896
+            ],
+            "title": "Total",
+            "type": "integer"
+          },
+          "type": {
+            "const": "strength_progress",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "file",
+          "record_version",
+          "analysis_revision",
+          "basis",
+          "job_id",
+          "scope",
+          "scale",
+          "state",
+          "seq",
+          "completed",
+          "total",
+          "eta"
+        ],
+        "title": "StrengthEvent",
+        "type": "object"
+      },
       "Timing": {
         "additionalProperties": false,
         "properties": {
@@ -4592,7 +4791,8 @@
         "review_progress": "#/$defs/ProgressEvent",
         "review_status": "#/$defs/StatusEvent",
         "saved": "#/$defs/SavedEvent",
-        "state": "#/$defs/StateEvent"
+        "state": "#/$defs/StateEvent",
+        "strength_progress": "#/$defs/StrengthEvent"
       },
       "propertyName": "type"
     },
@@ -4605,6 +4805,9 @@
       },
       {
         "$ref": "#/$defs/StatusEvent"
+      },
+      {
+        "$ref": "#/$defs/StrengthEvent"
       },
       {
         "$ref": "#/$defs/ProgressEvent"

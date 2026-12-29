@@ -11,7 +11,7 @@ defineProps<{ size: number; title: string; n: number }>();
     <div class="practice-guide">
       <canvas class="bowl" id="practice-bowl" width="480" height="480" aria-hidden="true"></canvas>
       <small>{{ t("practice.title") }} · {{ t("board.lines", { n: size }) }}</small>
-      <h2 id="practice-title">{{ title }}</h2>
+      <h2 id="practice-title" tabindex="-1">{{ title }}</h2>
       <div id="practice-outcome"></div>
     </div>
     <div class="practice-board board-frame"><canvas id="practice-canvas" :aria-label="title"></canvas></div>

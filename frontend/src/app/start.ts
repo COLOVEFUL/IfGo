@@ -35,7 +35,14 @@ initLang();
 window.matchMedia("(max-width:1040px)").addEventListener("change", collapseScale, { signal: untilExit });
 
 // ── 骨架 ──
-connectNavigation({ finishExit, showScreen, refreshNav, currentGame, syncMenuGame });
+connectNavigation({
+  finishExit, showScreen, refreshNav, currentGame,
+  syncMenuGame: (game, info) => {
+    syncMenuGame(game, info);
+    // HTTP 先到时同序 WebSocket 状态会被丢弃，棋桌入口也必须立即采用已接纳的快照。
+    refreshResume();
+  },
+});
 const state = shallowReactive({ generation: 0, exited: false });
 createApp(Shell, { state }).mount("#app");
 

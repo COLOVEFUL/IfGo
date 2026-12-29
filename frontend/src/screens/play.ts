@@ -542,6 +542,7 @@ function renderScoring(s: GameState): void {
 // ── 结果弹层 ──
 function showResultDialog(s: GameState): void {
   const r = s.result!;
+  const version = session?.saved_record?.file === s.saved_file ? session?.saved_record?.record_version : undefined;
   const returnSource = s.review_source && hasReviewSource(s.review_source.file);
   const who =
     r.reason === "score" && s.score_preview
@@ -572,10 +573,10 @@ function showResultDialog(s: GameState): void {
     review: !!s.saved_file && !s.takeover,
     actions: {
       close: closeDialog,
-      open() {
+      open(first = false) {
         if (!s.saved_file) return;
         closeDialog();
-        window.dispatchEvent(new CustomEvent("open-review", { detail: s.saved_file }));
+        window.dispatchEvent(new CustomEvent("open-review", { detail: first ? { file: s.saved_file, first, version } : s.saved_file }));
         showScreen("review");
       },
       back() {

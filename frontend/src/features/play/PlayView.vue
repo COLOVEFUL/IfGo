@@ -13,6 +13,9 @@ import { coordName, fmtClock } from "../../domain/format";
 import { scoreParts } from "../../analysis-view";
 import Icon from "../../ui/Icon.vue";
 import { usePlayTrend } from "./usePlayTrend";
+import { useBookmarks } from "./useBookmarks";
+import SaveBranch from "./SaveBranch.vue";
+import { showDialog } from "../../ui/dialog";
 import ScoreActions from "./ScoreActions.vue";
 import PlayerCard from "./PlayerCard.vue";
 import type { PlayModel, PlayActions } from "../../screens/play";
@@ -20,6 +23,7 @@ const props = defineProps<{ labels: HintLabels; model: PlayModel; actions: PlayA
 const actions = useViewActions(props.actions, () => isScreen("play"));
 const { tooltip, reading, hover } = usePlayTrend(() => props.model.trend);
 const list = ref<HTMLDivElement>();
+const { book, busy: marking, loading: readingMarks, toggle } = useBookmarks(props.model);
 const s = computed(() => props.model.game);
 const playing = computed(() => s.value?.status === "playing");
 const scoring = computed(() => s.value?.status === "scoring");
@@ -69,7 +73,10 @@ watch(
       <PlayerCard side="w" :game="model.game" :clocks="model.clocks" />
       <div id="play-history" :hidden="scoring">
         <div class="sec move-history">
-          <h3>{{ t("play.recent") }}</h3>
+          <UiButton v-if="s?.takeover" id="save-branch" @click="showDialog(SaveBranch, {revision:model.revision, position:s.position_id})">
+            {{ t("notes.saveLine") }}
+          </UiButton>
+          <h3 v-else>{{ t("play.recent") }}</h3>
           <div class="movelist" id="movelist" ref="list">
             <template v-if="s">
               <div class="mv-row" v-for="i in Math.ceil(s.moves.length / 2)" :key="i">
@@ -77,8 +84,14 @@ watch(
                   ><i class="n">{{ m.n }}.</i>
                   <b :class="m.color === 1 ? 'b' : 'w'"
                     >{{ m.color === 1 ? "●" : "○" }}
-                    {{ m.point == null ? t("play.pass_mark") : coordName(m.point, s.size) }}</b
-                  >
+                    {{ m.point == null ? t("play.pass_mark") : coordName(m.point, s.size) }}</b>
+                  <button v-if="!s.takeover && playing && m.color !== s.ai_color" class="move-bookmark"
+                    :data-bookmark="m.n" :aria-label="t('notes.mark', { n:m.n })" :title="t('notes.mark', { n:m.n })"
+                    :disabled="marking || readingMarks" :aria-busy="readingMarks" :aria-pressed="!!book?.marks.includes(m.n)" @click="toggle(m.n)">
+                    <svg viewBox="0 0 20 22" width="15" height="17" aria-hidden="true">
+                      <path d="M4 3h12v16l-6-4-6 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
                 </span>
               </div>
             </template>

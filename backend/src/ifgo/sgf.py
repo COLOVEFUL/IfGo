@@ -64,6 +64,11 @@ class SgfGame:
     handicap: int = 0
     from_fox: bool = False
     player_color: int | None = None
+    local_game_id: str = ""
+    stated_komi: bool = False
+    stated_rule: str = ""
+    stated_main: str = ""
+    stated_overtime: str = ""
 
     def to_sgf(self, *, converted: bool = False) -> str:
         props = [
@@ -78,6 +83,9 @@ class SgfGame:
             props.append(f"DT[{_esc(self.date) or datetime.now().strftime('%Y-%m-%d')}]")
         if not converted:
             props.append(f"TM[{self.main_time}]OT[{self.byo_seconds}x{self.byo_periods}]CP[IfGo]")
+            # 匿名局号隔离同日同名和相同主线的两份正式谱。
+            if self.local_game_id:
+                props.append(f"IGID[{_esc(self.local_game_id)}]")
             if self.player_color in (BLACK, WHITE):
                 props.append("IGHC[B]" if self.player_color == BLACK else "IGHC[W]")
         props.extend(self._setup_props())
@@ -352,6 +360,10 @@ def _game_from_nodes(nodes: list[dict[str, list[str]]]) -> SgfGame:
         from_fox=from_fox,
         player_color=_player_color(root),
         rule=root.get("RU", ["Chinese"])[0],
+        stated_komi=bool(root.get("KM", [""])[0].strip()),
+        stated_rule=root.get("RU", [""])[0].strip(),
+        stated_main=root.get("TM", [""])[0].strip(),
+        stated_overtime=root.get("OT", [""])[0].strip(),
         black_name=root.get("PB", ["Black"])[0],
         white_name=root.get("PW", ["White"])[0],
         date=root.get("DT", [""])[0],
@@ -390,7 +402,7 @@ def validate_import(raw: bytes) -> tuple[SgfGame, str]:
     spans = reader.root_spans
     edits = [(*spans["CA"], "[UTF-8]")] if "CA" in spans else [(insert, insert, "CA[UTF-8]")]
     komi = nodes[0].get("KM", [""])[0].strip()
-    if "KM" in spans and (not komi or "," in komi or float(komi) != game.komi):
+    if "KM" in spans and komi and ("," in komi or float(komi) != game.komi):
         edits.append((*spans["KM"], f"[{game.komi}]"))
     for start, end, replacement in sorted(edits, reverse=True):
         text = text[:start] + replacement + text[end:]
@@ -486,6 +498,7 @@ def from_session(game: GameSession) -> SgfGame:
     if ai_color:
         names[ai_color] = f"KataGo ({cfg.difficulty}, {cfg.ai_style})"
     return SgfGame(
+        local_game_id=game.id,
         size=game.board.size,
         komi=cfg.komi,
         black_name=names[BLACK],

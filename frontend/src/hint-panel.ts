@@ -42,6 +42,7 @@ function saveChoice(key: string, value: number): void {
 
 let recent = readChoice("ifgo.recent", [1, 2, 5]);
 let limit = readChoice("ifgo.replies", [10, 20]);
+export const replyLimit = () => limit;
 
 type Source = { file: string; record_version?: string } | { game_id: string; position_id: string };
 type Variation = Exclude<import("./types").VariationLine, { error: unknown }>;

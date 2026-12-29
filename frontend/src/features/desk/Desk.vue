@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UiButton from "../../ui/UiButton.vue";
 import { isScreen } from "../../app/ports";
+import { stateSynchronized } from "../../api";
 import RecordImport from "../../ui/RecordImport.vue";
 import { useViewActions } from "../../ui/useViewActions";
 import { computed } from "vue";
@@ -11,6 +12,7 @@ import { restoringTrial, restoringGame, gameClocks, savedInfo, trialInfo } from 
 import type { DeskModel, DeskActions } from "../../screens/menu";
 import Records from "./Records.vue";
 import StorageDialog from "../storage/StorageDialog.vue";
+import DuePractice from "../study/DuePractice.vue";
 import StudyDialog from "../study/StudyDialog.vue";
 import { showDialog } from "../../ui/dialog";
 import EnginePanel from "./EnginePanel.vue";
@@ -19,6 +21,11 @@ const props = defineProps<{ model: DeskModel; actions: DeskActions }>();
 const actions = useViewActions(props.actions, () => isScreen("menu") && !props.model.library);
 const libraryActions = useViewActions(props.actions, () => isScreen("menu") && props.model.library);
 const game = computed(() => props.model.game);
+const finished = computed(() => {
+  if (props.model.session?.finishing || game.value?.takeover) return;
+  if (game.value && game.value.status !== "ended") return;
+  return props.model.session?.saved_record ?? (game.value?.saved_file ? { file:game.value.saved_file, record_version:undefined } : undefined);
+});
 const paused = computed(() => props.model.session?.paused);
 const active = computed(() => (game.value?.status !== "ended" ? game.value : null));
 const playing = computed(() => (active.value?.takeover ? null : active.value));
@@ -27,7 +34,7 @@ const currentTrial = computed(() => trials.value.find((x) => x.id === active.val
 const welcome = computed(() => !paused.value && !playing.value);
 const clock = computed(() =>
   playing.value?.status === "playing" && !playing.value.clocks["1"].unlimited
-    ? gameClocks(playing.value)
+    ? stateSynchronized.value ? gameClocks(playing.value) : t("study.verifying")
     : "",
 );
 function turn(s: { to_play: number; status: string }) {
@@ -121,7 +128,7 @@ const label = computed(() => {
         <span v-if="active" class="resume-copy">
           <strong>{{ t(active.takeover ? "menu.resume_trial" : "menu.resume") }}</strong
           ><span class="desk-turn">{{ turn(active) }}</span> <small>{{ label }}</small
-          ><span class="resume-time">{{ gameClocks(active) }}</span></span
+          ><span class="resume-time">{{ clock || gameClocks(active) }}</span></span
         >
         <span class="save-cta">{{ t("menu.resume") }}</span>
       </button>
@@ -147,7 +154,7 @@ const label = computed(() => {
         <UiButton id="card-storage" @click="isScreen('menu') && !model.library && showDialog(StorageDialog)">
           {{ t("space.title") }}
         </UiButton>
-        <UiButton id="card-study" @click="isScreen('menu') && !model.library && showDialog(StudyDialog)">
+        <UiButton id="card-study" @click="isScreen('menu') && !model.library && showDialog(StudyDialog, { model, actions })">
           <Icon name="board" />{{ t("study.title") }}
         </UiButton>
         <RecordImport v-if="!model.library" screen="menu" button-id="home-import" file-id="home-file" icon />
@@ -155,6 +162,13 @@ const label = computed(() => {
           <Icon name="records" />{{ t("menu.card_review") }}
         </UiButton>
       </div>
+      <div class="first-saved" v-if="finished">
+        <span>{{ game ? t("menu.vs", game.names) : finished.file }}</span>
+        <UiButton v-if="!game" @click="actions.saved(finished.file,false,finished.record_version)">{{ t("practice.review") }}</UiButton>
+        <UiButton id="desk-first" @click="actions.saved(finished.file,true,finished.record_version)">{{ t("first.start") }}</UiButton>
+      </div>
+      <DuePractice v-if="isScreen('menu') && !model.library"
+        @start="isScreen('menu') && !model.library && showDialog(StudyDialog, { model, actions, batch: true })" />
       <div id="home-recent">
         <Records v-if="model.recent" :result="model.recent" :page="0" recent :actions="actions" />
         <button v-else-if="game?.saved_file" @click="actions.saved(game.saved_file)">

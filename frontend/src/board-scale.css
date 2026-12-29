@@ -39,9 +39,7 @@
   }
 }
 .practice-inner > .board-scale { position:absolute; top:7px; right:var(--pad) }
-.practice-stack .practice-guide { padding-right:62px }
 .practice-stack .practice-guide h2 { text-wrap:balance; font-size:clamp(16px,4.4vw,19px) }
-.practice-stack .practice-impact { text-align:right }
 @media(max-width:1040px) {
   .board-scale { padding:1px }
   .board-scale:not(.expanded) .scale-tools { display:none }

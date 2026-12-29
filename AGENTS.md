@@ -9,8 +9,8 @@
 - **重启前先检查并保护未完棋局。** 每个服务最多一盘活动棋，返回菜单不会停表或暂停 AI。`dev.bat` 先校验 Node，再请求同协议源码服务保存退出并重建前端。端口冲突或存盘失败时停止调试启动。
 - 测试开局、接管、终局、恢复或大棋谱库时，**用独立实例和临时棋谱目录**。确认前端连到测试端口，避免写入用户的 `records/`。
 - `start.bat` 只复用同一构建、协议的服务。发行包数据在 `%LOCALAPPDATA%\IfGo`，开发环境仍用仓库目录。后端改动需重启，静态页面改动需重新构建。用 `python -m ifgo` 绑定本机退出操作。Windows 上 uvicorn 用单进程，禁用 `--reload` 和 `--workers`，以支持异步子进程。
-- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 要求本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护续看 `.record-views.json` 与复练 `study.sqlite3`，不按索引清理。
-- 引擎程序、模型、`choice.json` 和 `KataGoData/` 不入库。`package.bat` 在 `dist-app/` 新建独立版本，按白名单打包 CPU 轻量引擎、模型及许可。
+- `local_access.py` 对服务整个生命周期持有棋谱根排他锁，写操作和 WS 要求本机同源。备份前退出，`start.bat --backup` 和 `--restore` 仅恢复至新目录，详见[交付指南](docs/engineering/delivery.md)。保护 `.record-views.json`、`.notes-*.json` 和 `study.sqlite3`，不按索引清理。
+- 引擎程序、模型、`choice.json` 和 `KataGoData/` 不入库。`package.bat` 按白名单新建 CPU 轻量包，`--standalone` 附运行时。
 
 ## OpenSpec 与交付
 
@@ -32,8 +32,6 @@
 
 ## 按任务必读
 
-例如，修改复盘候选预览时，同时读复盘、AI 推荐和只读变化图。
-
 | 涉及任务 | 规格 |
 | --- | --- |
 | 普通开局、悔棋、路数、棋盘绘制、最近落子、菜单往返 | [对局](openspec/specs/game-session/spec.md) |
@@ -42,11 +40,12 @@
 | 提子、自杀、超级劫、合法性试探 | [棋规](openspec/specs/go-rules/spec.md) |
 | 主时、读秒、超时判负 | [计时](openspec/specs/time-control/spec.md) |
 | 双停、死活改判、计分、恢复与确认 | [点目](openspec/specs/scoring/spec.md) |
-| SGF 读写、导入、棋谱库、摆子与先手 | [棋谱](openspec/specs/game-records/spec.md) |
+| SGF、棋谱库、摆子、书签与笔记 | [棋谱](openspec/specs/game-records/spec.md) |
 | 原谱回放、游标、整谱分析、曲线与缓存 | [复盘](openspec/specs/game-review/spec.md) |
-| 终局直达、选题、隔离重下与双盘对照 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
+| 双方棋力、估算与个人近况 | [棋力报告](openspec/specs/review-strength/spec.md) |
+| 先练、选题、重下、再战与双盘对照 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
 | 空间统计、清理和偏好迁移 | [本地数据](openspec/specs/local-data/spec.md) |
-| 跨谱收藏、独立复练、历史与导入导出 | [复练](openspec/specs/spaced-study/spec.md) |
+| 跨谱收藏、单题和分组复练、历史与迁移 | [复练](openspec/specs/spaced-study/spec.md) |
 | 棋盘点击接管、试下悔棋与返回原谱 | [试下](openspec/specs/trial-play/spec.md) |
 | 推荐、快搜、搜索共享与取消、复盘实战下一手 | [AI 推荐](openspec/specs/ai-hints/spec.md) |
 | 上一手、一选、胜率变化、损目、色阶与评级 | [着手评级](openspec/specs/move-grading/spec.md) |
@@ -56,7 +55,7 @@
 | 下载、共享组件、旧模型升级、运行库与打包 | [引擎安装与发行](openspec/specs/engine-packages/spec.md) |
 | 人类棋风、快速练习、最强档、等级兼容与校准 | [AI 棋力](openspec/specs/ai-difficulty/spec.md) |
 
-产品评审参阅[方案](docs/product/README.md)、[离线原型](docs/product/review.html)与[实测](docs/product/findings.md)。原型只含六个预设局面。重算时记录实际模型与搜索预算，截图数字仅供参考。
+评审见[方案](docs/product/README.md)、[离线原型](docs/product/review.html)与[实测](docs/product/findings.md)。原型限六个局面，重算记录模型与预算，截图仅供参考。
 
 ## 开发与验证命令
 
@@ -64,6 +63,7 @@
 | --- | --- | --- |
 | 根目录 | [Windows 隔离检查](docs/engineering/delivery.md)，需 Python 3.12、uv、npm、OpenSpec | `python tools/check.py` |
 | 根目录 | 本地 Windows CPU 双版本演练，需已下载 CPU 资源 | `python tools/rehearse.py --cold` |
+| 根目录 | 自包含包验收 | `python tools/rehearse_standalone.py <ZIP>` |
 | 根目录 | [引擎与生命周期实测](docs/engineering/performance.md) | `tools/stability.py` |
 | `frontend/` | 更新或核对 [跨端协议](docs/engineering/ai-analysis.md) | `npm run contracts` 或 `npm run contracts:check` |
 | `backend/` | 安装依赖及开发工具 | `uv sync --group dev` |
@@ -83,7 +83,7 @@
 - [恢复与并发](docs/engineering/game-state.md#恢复与并发)　正式棋仅存一份恢复记录，重启后保持暂停。最近两盘试下独立保存，不覆盖正式棋、不写 SGF。`/api/game/resume` 用于退出点目，回到棋局画面不能调用它。
 - [棋谱与复盘](docs/engineering/record-compatibility.md)　普通新局限 9、13、19 路，棋谱与接管支持 2–19 路。接管核对原谱版本与手数，同名换谱从第 0 手打开。预览只读。[终局存谱](docs/engineering/record-compatibility.md#库内文件与导入)待处理时禁止交接，重试不能重复存谱。
 - **棋规与坐标**　`game.py` 管轮次、时钟和点目，`rules.py` 按盘面及下一行棋方判超级劫。左上为 0 点，与停着分开。`point = y * size + x`，y 向下递增。KataGo 列跳 I、行从底部数，SGF 不跳字母。
-- [AI 分析](docs/engineering/ai-analysis.md)　`analyze`、`pick_move` 显式传实际 `size`、`komi`。`reportAnalysisWinratesAs=BLACK`，胜率、目差、归属和整谱曲线固定黑方视角，仅展示和评价按落子方换算。对局缓存区分完整着法前缀，趋势与评级只用已接纳的报告。复盘快搜、推荐流、变化图携带详情的 `record_version`，逐批核对版本、前缀和轮次。对局查询用 `position_id` 核对完整前缀。整谱续算和练习补评核对 `fingerprint`，重下与推演另核对 `basis`。
+- [AI 分析](docs/engineering/ai-analysis.md)　`analyze`、`pick_move` 显式传实际 `size`、`komi`。`reportAnalysisWinratesAs=BLACK`，胜率、目差、归属和整谱曲线固定黑方视角，仅展示和评价按落子方换算。对局缓存区分完整着法前缀，趋势与评级只用已接纳的报告。复盘快搜、推荐流、变化图携带详情的 `record_version`，逐批核对版本、前缀和轮次。对局查询用 `position_id` 核对完整前缀。整谱续算和练习补评核对 `fingerprint`，重下、推演（含自选线）与棋力区间另核对 `basis`。
 - [引擎运行与发行](docs/engineering/katago-runtime.md)　读取超长 JSON 行保留 `limit=2**22`。单次查询用 `auto_timeout`。`analysis_queue.py` 管两槽准入和短查询共享，排队失败不重启。诊断临时开启，仅记录匿名耗时。回落不改偏好，切换后清理过期分析并复查 AI 回合。升级同步校验值、双语说明、许可和打包白名单。
 - **前端**　`main.ts` 先核对构建，`app/start.ts` 经 `app/ports.ts` 装配各屏，禁止入口反引与运行时循环。`Shell.vue` 是唯一应用根，同步临时视图由 `ui/mount.ts` 成对管理。`features/` 与 `ui/` 采用 Vue 单文件组件，快照浅层更新，组件内关联状态与监听按功能拆入组合式函数，控制器持有业务和主棋盘。导航由 `app/ports.ts` 同步记录，常用控件以 Vue 绑定状态，禁用模拟按钮点击转发页面命令。`features/review/` 以 `ReviewFlow` 协调读谱、整谱、推荐与接管。禁止动态拼装 HTML。通用按钮与选择项遵循[组件规范](docs/engineering/components.md)。见[界面生命周期](docs/engineering/ui.md)。`board.ts` 与 `board-art.ts` 负责棋盘绘制。`api.ts` 经 REST 发命令、`/ws` 收状态。`events.py` 每页独立发送，按 `instance_id/state_seq` 识别迟到帧，缺口只读补状态。复盘整谱按版本、任务和序号合并，缺口只读补快照。`wire/` 分组定义传输模型，由 `contracts.py` 导出，从模型生成 `contracts/` 与 `frontend/src/generated/`，JSON 命令经 `command` 校验参数类型，入站检查由 `guards.ts` 生成，展示类型保留在 `types.ts`。
 
@@ -92,5 +92,5 @@
 - 代码注释用中文。界面文案同步 `frontend/src/locales/` 下的 `zh.ts` 和 `en.ts`。只在渲染时调用 `t()`，切换语言后重放状态。
 - 结构化错误传 `{"code","args"}`，由 `i18n.errText` 本地化。新增错误同步 `errors.py`、`ERR_KEY` 和两份词典。
 - Windows 批处理用 UTF-8 无 BOM、CRLF，中文注释和输出前执行 `chcp 65001`。用 `git ls-files --eol -- start.bat` 确认 `w/crlf`。
-- 仓库仅维护根目录这份代理指引，不建 `CLAUDE.md`。修改后用 `(Get-Item -LiteralPath AGENTS.md).Length` 核对，目标 ≤ 12,000 字节（UTF-8）。
+- 仅维护根指引，不建 `CLAUDE.md`。修改后用 `(Get-Item -LiteralPath AGENTS.md).Length` 核对，目标 ≤ 12,000 字节（UTF-8）。
 - 提交信息使用中文 Conventional Commits，如 `fix: 修复复盘游标回退`。

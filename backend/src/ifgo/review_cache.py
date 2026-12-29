@@ -93,7 +93,17 @@ def read_analysis(
 ) -> dict | None:
     """详情与索引共用读取校验。旧评级最多展示可靠的根估计，不能用来出题。"""
     try:
-        data = json.loads(path.with_suffix(".analysis.json").read_bytes())
+        raw = path.with_suffix(".analysis.json").read_bytes()
+    except OSError:
+        return None
+    return parse_analysis(raw, opening, size, total, key=key)
+
+
+def parse_analysis(
+    raw: bytes, opening: dict | None, size: int, total: int, *, key: str
+) -> dict | None:
+    try:
+        data = json.loads(raw)
     except (OSError, ValueError, RecursionError):
         return None
     if (

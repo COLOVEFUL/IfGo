@@ -9,7 +9,7 @@ import { useViewActions } from "../ui/useViewActions";
 import { openKit } from "../kit-picker";
 import { confirmExit } from "../exit";
 import ScaleControl from "../ui/ScaleControl.vue";
-import { computed, shallowReactive } from "vue";
+import { computed, nextTick, shallowReactive } from "vue";
 import Desk from "../features/desk/Desk.vue";
 import PlayView from "../features/play/PlayView.vue";
 import ReviewView from "../features/review/ReviewView.vue";
@@ -38,6 +38,14 @@ const nav = useViewActions({
     const game = currentGame();
     if (game && game.status !== "ended") showScreen("play");
     else if (session?.paused) void restoreGame();
+  },
+  humanModel: () => {
+    actions.expand(true);
+    showScreen("menu", "engine");
+    void nextTick(() => {
+      if (navigation.screen !== "menu" || desk.library) return;
+      (document.getElementById("btn-human-download") ?? document.getElementById("engine-toggle"))?.focus();
+    });
   },
   kit: openKit,
   language: () => setLang(lang() === "zh" ? "en" : "zh"),
@@ -149,6 +157,8 @@ const nav = useViewActions({
       :labels="views.review"
       :model="reviewModel"
       :actions="reviewActions"
+      :desk="desk"
+      @engine="nav.humanModel"
       @vue:mounted="initReview(views.review)"
       @vue:before-unmount="releaseReview()"
     />

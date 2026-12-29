@@ -14,7 +14,7 @@ export function leaveImportView(owner?: () => boolean): void {
   if (!owner || pending.value?.active === owner) pending.value = null;
 }
 
-export async function importRecord(file: File, active: () => boolean) {
+export async function importRecord(file: File, active: () => boolean, first = false) {
   if (untilExit.aborted || importing.value || !active()) return;
   const id = (pending.value = { active });
   const ownsView = () => pending.value === id && active();
@@ -32,7 +32,10 @@ export async function importRecord(file: File, active: () => boolean) {
     if (!response.ok) await responseError(response, "/api/records/import");
     const result = await response.json();
     if (!ownsView()) return;
-    window.dispatchEvent(new CustomEvent("open-review", { detail: result.file }));
+    if (first && !result.record_version) throw new ApiError("record.stale", {});
+    window.dispatchEvent(new CustomEvent("open-review", {
+      detail: first ? { file: result.file, first, version:result.record_version } : result.file,
+    }));
     showScreen("review");
     toast(t("rec.imported"));
   } catch (error) {

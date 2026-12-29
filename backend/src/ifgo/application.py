@@ -17,6 +17,7 @@ from ifgo.hints import HintService
 from ifgo.katago import Analysis, EngineManager
 from ifgo.recovery import RecoveryStore
 from ifgo.review.jobs import ReviewJobs
+from ifgo.review.strength import StrengthJobs
 from ifgo.review_quick import ReviewQuickCache
 from ifgo.sessions import SessionCoordinator
 from ifgo.trials import TrialStore
@@ -55,6 +56,7 @@ class AppState:
         self.notifications: set[asyncio.Task] = set()
         self.saved_id: str | None = None
         self.saved_file: str | None = None
+        self.saved_record: dict[str, str] | None = None
         self.engine = engine if engine is not None else EngineManager()
         self.hints = HintService()
         self.queries = SharedQueries()
@@ -75,12 +77,14 @@ class AppState:
         self._terr_cache: tuple[tuple, Analysis] | None = None
         self.quick_cache = ReviewQuickCache()
         self.reviews = ReviewJobs(self)
+        self.strength = StrengthJobs(self)
         self.study: StudyStore | None = None
         self.library: RecordIndex | None = None
 
     async def engine_changed(self):
         """自动重试、切换和安装共享同一条失效通知，不中止引发重试的实战应答。"""
         self.invalidate_position()
+        await self.strength.invalidate()
         self.quick_cache.clear()
         self.hints.cache.clear()
         await self.hints.cancel_stale()
@@ -114,6 +118,7 @@ class AppState:
             "paused": self.recovery.paused.summary() if self.recovery.paused else None,
             "recovered": self.recovery.recovered,
             "finishing": self.recovery.finishing,
+            "saved_record": self.saved_record if not self.recovery.finishing else None,
             "error": self.recovery.error,
             "trials": [g.summary() for g in self.trials.games],
             "trial_error": self.trials.error,

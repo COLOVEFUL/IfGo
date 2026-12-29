@@ -1,4 +1,5 @@
 import { untilExit } from "./app/lifetime";
+import { shallowRef } from "vue";
 import * as guards from "./generated/guards";
 import { versionHeaders } from "./build";
 /** REST + WebSocket 客户端；WS 事件通过 bus 广播。 */
@@ -28,6 +29,8 @@ export function onWs(listener: (ev: WsEvent) => void): () => void {
 }
 
 let ws: WebSocket | null = null;
+// 连接打开不代表已拿到当前实例的完整状态，断线和序号缺口期间不能沿用旧棋钟。
+export const stateSynchronized = shallowRef(false);
 let analysisEngine: string | undefined;
 let opened = false;
 let wsTimer: ReturnType<typeof setInterval> | null = null;
@@ -35,6 +38,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** 只有服务明确确认退出后才停止重连。 */
 export function disconnectWs(): void {
+  stateSynchronized.value = false;
   clearTimeout(reconnectTimer);
   if (wsTimer) clearInterval(wsTimer);
   if (ws) {
@@ -63,6 +67,7 @@ async function recover(socket: WebSocket) {
       if (order.accept(event) === "apply") fire(event);
     }
     if (ws === socket && order.needsSnapshot()) socket.close();
+    else if (ws === socket && socket.readyState === WebSocket.OPEN) stateSynchronized.value = true;
   } catch {
     if (ws === socket) socket.close();
   } finally {
@@ -71,10 +76,12 @@ async function recover(socket: WebSocket) {
 }
 
 export function connectWs(): void {
+  stateSynchronized.value = false;
   clearTimeout(reconnectTimer);
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${proto}://${location.host}/ws`);
   const old = ws;
+  const reconnecting = opened;
   ws = socket;
   old?.close();
   let handshake = true;
@@ -92,7 +99,13 @@ export function connectWs(): void {
         const outcome = order.accept(data,handshake);
         if (data.type === "state") handshake=false;
         if (outcome === "ignore") return;
-        if (outcome === "recover") { void recover(socket); return; }
+        if (outcome === "recover") {
+          stateSynchronized.value = false;
+          void recover(socket);
+          return;
+        }
+        // 初次连接可接续已核实的 HTTP 棋局。断线重连仍需等待本连接的完整快照。
+        if (data.type === "state" || !reconnecting) stateSynchronized.value = !order.needsSnapshot();
         if (outcome === "restart") {
           analysisEngine = "restart";
           window.dispatchEvent(new Event("ifgo-instance"));
@@ -109,6 +122,7 @@ export function connectWs(): void {
   };
   socket.onclose = () => {
     if (socket !== ws) return;
+    stateSynchronized.value = false;
     if (wsTimer) clearInterval(wsTimer);
     reconnectTimer = setTimeout(connectWs,1500);
   };
@@ -168,7 +182,12 @@ export async function api<T>(path: string, body?: unknown, signal?: AbortSignal)
     "/api/game/retry-save": guards.SessionView, "/api/game/suspend": guards.SessionView,
     "/api/game/territory": guards.TerritoryData,
     "/api/review/practice": guards.PracticeReply,
+    "/api/review/spar": guards.SparReply,
+    "/api/review/strength": guards.StrengthSnapshot,
     "/api/storage/usage":guards.Usage, "/api/storage/clear":guards.Usage,
+    "/api/notebook/marks": guards.Notebook, "/api/notebook/record": guards.Notebook,
+    "/api/notebook/branch": guards.Notebook, "/api/notebook/edit": guards.Notebook,
+    "/api/study/due": guards.DueSummary,
     "/api/study/cards": guards.StudyCatalog, "/api/study/manage": guards.StudyCatalog,
     "/api/study/exercises": guards.Card, "/api/study/question": guards.Question,
     "/api/study/history": guards.Comparison, "/api/study/attempts": guards.Comparison,

@@ -105,6 +105,28 @@ on your own machine, no account, no network required after setup.
 - **Reading analysis** — Black's win-rate curve leaves gaps for moves without reports. Changes compare
   the mover's win rate before and after play. Losses use the top pick when available. Scoring shows
   board area, komi and the winning margin in points.
+- **Strength (experimental)** — Open **Strength** beside the players or the review tabs.
+  After full analysis, compare top picks, average loss and mistakes for each color. Retry a move
+  or jump to it. For 19×19 records longer than 60 moves, pick a 60-move section to narrow both
+  columns and retry suggestions. Passes keep their move numbers. Counts exclude passes and
+  placements without complete first-choice estimates. Changing sections leaves the full-game profile unchanged.
+  With the optional Human style model, choose **Estimate both sides**, **Only Black** or **Only White**.
+  Review compares 20K, 15K, 10K, 5K, 1K and each dan from 1D through 9D. It issues 448 queries per
+  eligible side or 896 for both. You can add the other side later without redoing the first one.
+  Estimates require an empty 19×19 board, Black first, no handicap, 6.5 or 7.5 komi and at least
+  32 eligible moves per side between moves 11 and 170. Each side qualifies independently.
+  The main network and search budget can change the sample and estimate.
+  You can keep AI hints on during estimation. Known AI opponents receive no estimate.
+  IfGo averages all 8 board symmetries and combines the 32 sampled moves with 256
+  combinations of four consecutive groups. The completed report shows Black’s and White’s
+  profiles or ranges side by side.
+  Variation across groups can widen the range. **Inconclusive** means the calculation
+  finished but the moves did not distinguish profiles well enough. Results describe
+  this game only and cannot establish a server or tournament rank. Processing may take
+  several minutes or over 10 minutes on CPU. Closing the report keeps it running.
+  The Strength button shows progress and completion. Confirming cancellation stops the current
+  job for all tabs. An earlier completed side survives cancellation of the other side.
+  Restarting the service clears temporary estimates.
 - **Review this game** opens the saved record after a regular game. Select Black, White or both.
   New local AI games default to the human side. As analysis progresses, IfGo selects up to
   three mistakes by severity. Both the shortlist and **All key moves** follow the original
@@ -113,6 +135,12 @@ on your own machine, no account, no network required after setup.
   move in percentage points (pp). Point loss is relative to the top pick. A move can raise
   White's chances from 45% to 48% (+3.0 pp) and still lose 3 points against the top pick.
   Reveal the comparison to see the change for each evaluated choice.
+- **My line** shows AI replies to your own move or pass. Matching moves share the played or top line. Use the arrow keys to step through 10 or 20 replies and Esc to return to the comparison.
+- **Practice first** opens the earliest available top exercise after a saved game, including after a successful save retry on Home. Use **Import & practice** on Home or in the Library to choose a side. Picks can be provisional. Pause analysis, open the record or leave while you wait.
+- **Practice now** on Home starts the earliest due exercises, up to three at a time. Skip without recording an attempt, reveal, retry or end the set. The summary shows pending evaluations and the remaining due count.
+- **My recent games** in the Library compares selected analyzed records. Confirm your color and game type. Each matching group includes up to ten games, with median loss and quartiles from five games and an earlier/later comparison at ten. Check exclusions and return to review or practice. Reloading clears the selection.
+- **Bookmarks and notes** — bookmark a move in the move list and revisit it under Notes in review. During trial play, use Save variation to add a note. Replay, edit or delete it from the original record. These lines survive trial rotation and are backed up with records.
+- **Play from my move** starts a separate untimed exercise after you submit a choice. The AI replies first. Take up to three more turns or finish early, then switch between your attempt and the top line at the same step. No result or trial slot is saved.
 - **Try again** in place on an independent board before the move. Play, pass or reveal the comparison.
   The markers show the played move, your choice and the top pick. Choose **Compare lines**
   to step through the two AI continuations together. Both lines advance only as far as the
@@ -473,7 +501,7 @@ after a pass, or `null` when unavailable. Each review position's `best` includes
 the pick's coordinates, win rate and lead. A pass has a `null` point.
 
 REST: `GET /api/state` · `POST /api/game/new|move|pass|resign|undo|dead-stones|confirm-score` ·
-`GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` ·
+`GET /api/game/hint|territory` · `GET /api/records[/{file}]` · `POST /api/records/cursor` · `POST /api/review/analyze` · `POST /api/review/practice` · `POST /api/review/spar` ·
 `GET /api/review/hint` · `GET /api/game/hint/stream` · `GET /api/review/hint/stream?file&moves&record_version` (NDJSON) · `POST /api/hint/variation` (NDJSON) · `POST /api/review/takeover` ·
 `GET /api/engines/status` · `POST /api/engines/download` · `POST /api/engines/select` · `POST /api/app/exit` ·
 `POST /api/storage/usage|clear` · `GET /api/study/cards|question|history|export` · `POST /api/study/exercises|attempts|retry|manage|import`
@@ -537,7 +565,15 @@ Settings exports include saved language, board, sounds, zoom, markers, variation
 
 ## Practice library
 
-Reveal a key move in a review and choose **Save this move**. For an older analysis, wait for recalculation and reopen the exercise. Open **Practice library** at the desk. Start early under **All exercises** or return in 24 hours. Click an intersection or focus the board, use arrow keys and press Enter. Live games keep running.
+In a review or a saved exercise, the comparison highlights your move against the top pick and lists the recorded move separately. Win-rate changes are relative to the moving player's chances before the move. Revealing without playing compares only the recorded move and the top pick. An unscored attempt can be retried under the original analysis conditions.
+
+The practice window shows whose clock is running, the remaining time and any byo-yomi periods. **Back to game** only switches views. **Back to scoring** keeps the clock stopped. To pause a game, save and leave from the game screen. If the connection drops, the clock stays hidden until the game state is verified, even after you return to Home.
+
+Reveal a key move in a review and choose **Save this move**. For an older analysis, wait for recalculation and reopen the exercise. The confirmation shows the local due date and time. A new exercise is due after 24 hours. Saving it again keeps its schedule. Open **Practice library** at the desk. Start under **Due** or choose **Practice early** under **All exercises**. A scored early attempt may change the next review time. Click an intersection or focus the board, use arrow keys and press Enter.
+
+When nothing is due, the library shows the next review time. **Round complete** means you completed the due exercises during this visit. An empty library offers **Go to review**. If all exercises are archived, open **Archived** to restore one. A failed read offers **Reload**.
+
+The save confirmation checks for schedule changes from other tabs. If another tab archives or removes the exercise, you can still inspect the position and any comparison already revealed. Return to the list to choose another exercise.
 
 Top and good moves return after 3, 7, then 14 days. Other scored attempts return in one day. Revealing or leaving a move unscored preserves the schedule. Deleting the original game does not affect saved exercises. Retry scoring under the original analysis conditions. Reanalysis creates a separate version for you to activate. Archive to hide a question or permanently delete all its versions and attempts.
 
@@ -546,6 +582,10 @@ Exports contain the required game prefixes and attempt history. Import only into
 ## 🚀 Getting started
 
 ### Prerequisites
+
+**Standalone Windows x64** — Extract the entire `-windows-x64-offline.zip` into a new folder and double-click `start.bat`. The CPU edition starts offline without an external Python, uv or Node installation. Keep the folder intact. Extract a fresh copy if damaged. Optional GPU components and the human-style model require separate downloads.
+
+For the source and standard lightweight editions use the following prerequisites.
 
 - **Python 3.11+** and [uv](https://docs.astral.sh/uv/)
 - **Node.js 24.22.1 and npm** for source builds only
@@ -558,12 +598,12 @@ Exports contain the required game prefixes and attempt history. Import only into
 double-click  start.bat
 ```
 
-The launcher prepares Python 3.12 and locked dependencies online on first use. It builds missing frontend assets in a source checkout and
+The lightweight and source launcher prepares Python 3.12 and locked dependencies online on first use. It builds missing frontend assets in a source checkout and
 opens your browser when the [IfGo home page](http://127.0.0.1:8900/) is ready.
 Keep the terminal open while playing. Select **Exit IfGo** in the top right and
 confirm, or press `Ctrl+C` in the terminal to stop the server.
 Double-click again to reopen the running game without restarting it.
-Run `start.bat --prepare` once online and `start.bat --offline` for offline use. Only a matching service build and protocol may be reused. Save and exit the existing session first if there is a conflict. After a source upgrade, rebuild the frontend and rerun preparation.
+For the lightweight edition, run `start.bat --prepare` once online and `start.bat --offline` for offline use. Only a matching service build and protocol may be reused. Save and exit the existing session first if there is a conflict. After a source upgrade, rebuild the frontend and rerun preparation.
 
 Packaged versions share records, recovery data and optional engines under `%LOCALAPPDATA%\IfGo` or a dedicated `IFGO_HOME`. Source checkouts use `records/` and `backend/engines/`. Exit and back up the data before upgrading to a separate directory. To roll back, exit and launch the previous prepared folder. Run only one service per data directory. Relative `IFGO_HOME` paths resolve from the launcher directory. Use an absolute directory outside the version folder to share data across releases.
 
@@ -633,6 +673,8 @@ Classic installations can start offline. Updates keep the old files, including
 the 19×19-specific `lionffen_b6c64`. Update CPU Lite for smaller boards.
 
 To distribute the default CPU-only offline copy: download the CPU package, then
+Build the self-contained directory and ZIP with `package.bat --standalone` on a connected build machine.
+
 `package.bat` → `dist-app/IfGo-<build>` (CPU engine, model and license texts included). A modified source tree produces a local `candidate-<build>` folder. Use `start.bat --verify` to check the files against `manifest.json`.
 
 Run `python tools/check.py` at the repository root for isolated regression checks. See the [delivery guide](docs/engineering/delivery.md) for prerequisites and the CPU upgrade rehearsal.

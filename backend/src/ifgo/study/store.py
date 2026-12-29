@@ -23,6 +23,7 @@ from ifgo.study.models import (
     Attempt,
     Card,
     Comparison,
+    DueSummary,
     Question,
     Snapshot,
     StudyCatalog,
@@ -149,6 +150,17 @@ def view(db, key):
     return Question(
         card=card(row, snap), diagram=snap.diagram, grid=list(snap.diagram.board().grid)
     )
+
+
+def due_summary(db, now):
+    # 首页无需读取每道题目的局面和历史。
+    count, upcoming = db.execute(
+        """SELECT count(CASE WHEN e.due<=? THEN 1 END),
+        min(CASE WHEN e.due>? THEN e.due END)
+        FROM editions e JOIN exercises x ON x.active=e.id WHERE x.archived=0""",
+        (now, now),
+    ).fetchone()
+    return DueSummary(count=count, now=now, upcoming=upcoming)
 
 
 def catalog(db, now):
@@ -420,6 +432,8 @@ class StudyStore:
         with self.lock:
             checked_path(self.path)
             if not self.path.exists():
+                if fn is due_summary:
+                    return DueSummary(count=0, now=args[0], upcoming=None)
                 create_empty(self.path)
             with closing(sqlite3.connect(self.path, timeout=3)) as db, db:
                 db.row_factory = sqlite3.Row

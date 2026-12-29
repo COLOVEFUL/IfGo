@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -13,6 +14,7 @@ from ifgo.game import (
     STATUS_PLAYING,
     GameSession,
 )
+from ifgo.records.notes import bind_marks
 
 if TYPE_CHECKING:
     from ifgo.recovery import Checkpoint
@@ -41,6 +43,7 @@ async def finalize(owner: SessionCoordinator, writer) -> None:
         return
     try:
         pending = store.prepare_result(g, runtime.records_dir())
+        bind_marks(runtime.records_dir(), pending.game_id, pending.record)
         path = (owner.state.record_writer or writer)(pending.record, runtime.records_dir())
         if owner.state.saved_id != pending.game_id:
             owner.state.saved_id = pending.game_id
@@ -50,6 +53,11 @@ async def finalize(owner: SessionCoordinator, writer) -> None:
             )
             log.info("棋谱已保存: %s", path)
         store.complete_result()
+        # 跨重启补存时没有活动棋对象，只使用已提交的待存文件和版本。
+        owner.state.saved_record = {
+            "file": path.relative_to(runtime.records_dir()).as_posix(),
+            "record_version": hashlib.sha256(pending.record.content.encode()).hexdigest(),
+        }
         owner.state.refresh_records()
     except (OSError, ValueError):
         log.exception("终局存谱或清理恢复记录失败")

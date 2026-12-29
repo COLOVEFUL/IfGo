@@ -1,5 +1,6 @@
 /** 单线和双盘共用同一份已固定的题面。每次请求都由服务校验版本与估值。 */
-import { readAnalysis } from "./api";
+import { replyLimit } from "./hint-panel";
+import { ApiError, readAnalysis } from "./api";
 import { GoBoard } from "./board";
 import { collapseScale } from "./board-scale";
 import { errText, t } from "./i18n";
@@ -11,16 +12,22 @@ import { rateText } from "./hint-style";
 import type { KeyMove } from "./key-moves";
 import type { VariationMove } from "./types";
 
+export function lineError(e: unknown) {
+  return e instanceof ApiError && ["practice.unavailable","record.stale","variation.stale"].includes(e.code)
+    ? t("practice.line_stale") : errText(e);
+}
+
 export type Line = "played" | "top";
 type Chunk = Exclude<import("./types").VariationLine, { error: unknown }>;
 
-export async function* practiceLine(request: object, item: KeyMove, line: Line, signal: AbortSignal) {
-  const point = line === "played" ? item.point : item.before.best!.point;
+export async function* practiceLine(request: object, item: KeyMove, line: Line | "mine", signal: AbortSignal, mine?: number | null) {
+  const point = line === "mine" ? mine : line === "played" ? item.point : item.before.best!.point;
+  if (point === undefined) throw new Error(t("practice.unavailable"));
   for await (const data of readAnalysis<Chunk>("/api/review/practice", {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...request, line, point }),
+    body: JSON.stringify({ ...request, line, point, limit: replyLimit() }),
   })) {
     if (signal.aborted) return;
     if (
@@ -29,7 +36,7 @@ export async function* practiceLine(request: object, item: KeyMove, line: Line, 
       data.record_version !== request.record_version ||
       data.move_count !== item.n - 1
     )
-      throw new Error(t("err.record_stale"));
+      throw new Error(t("practice.line_stale"));
     if (data.moves[0]?.point !== point || data.moves[0].color !== item.color) throw new Error(t("pv.failed"));
     yield data;
     if (data.done) return;
@@ -149,7 +156,7 @@ export function compareLines(
       }
     } catch (error) {
       if (signal.aborted) return;
-      errors.set(line, labels[line] + "　" + errText(error));
+      errors.set(line, labels[line] + "　" + lineError(error));
       render(step);
     }
   };

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import UiButton from "../../ui/UiButton.vue";
+import { chooseRecord, choices } from "./recentChoices";
+import RecentDialog from "./RecentDialog.vue";
+import { showDialog } from "../../ui/dialog";
 import RecordImport from "../../ui/RecordImport.vue";
 import { useViewActions } from "../../ui/useViewActions";
 import { computed, onBeforeUpdate, onUpdated } from "vue";
@@ -86,6 +89,7 @@ function info(row: RecordItem) {
   <div v-else class="sec">
     <div class="records-header">
       <h3>{{ t("rec.title") }}</h3>
+      <UiButton id="lib-compare" @click="showDialog(RecentDialog)">{{ t("recent.title") }} · {{ choices.size }}</UiButton>
       <UiButton id="lib-home" @click="actions.home">{{ t("menu.home") }}</UiButton>
       <UiButton id="lib-rescan" :disabled="result.scanning" @click="actions.page(0, true)">
         {{ t("library.rescan") }}
@@ -108,7 +112,15 @@ function info(row: RecordItem) {
       </thead>
       <tbody>
         <tr v-for="(r, i) in result.items" :key="r.file">
-          <td>{{ r.date }}</td>
+          <td>
+            <label class="compare-choice">
+              <input type="checkbox" :data-compare-file="r.file"
+                :checked="choices.get(r.file)?.version === r.record_version"
+                :aria-label="t('recent.select', { file: r.file })"
+                @change="chooseRecord(r, ($event.target as HTMLInputElement).checked)" />
+              {{ r.date }}
+            </label>
+          </td>
           <td>{{ r.black }}</td>
           <td>{{ r.white }}</td>
           <td>{{ r.size ? t("board.lines", { n: r.size }) : "—" }}</td>

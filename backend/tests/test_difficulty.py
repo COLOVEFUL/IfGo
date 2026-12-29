@@ -127,6 +127,22 @@ def test_human_query_has_per_request_settings_and_does_not_bias_hint():
             )
 
         eng.proc = SimpleNamespace(stdin=SimpleNamespace(write=write, drain=AsyncMock()))
+        await eng.analyze(
+            [],
+            to_move=BLACK,
+            max_visits=1,
+            human_profile="rank_1d",
+            root_symmetries=8,
+            priority=-100,
+        )
+        strength = sent.pop()
+        assert strength["includePolicy"] is True
+        assert strength["maxVisits"] == 1
+        assert strength["overrideSettings"] == {
+            "humanSLProfile": "rank_1d",
+            "ignorePreRootHistory": False,
+            "rootNumSymmetriesToSample": 8,
+        }
         await eng.analyze([], to_move=WHITE, max_visits=64, human_profile="rank_20k", komi=0.5)
         await eng.analyze([], to_move=BLACK, max_visits=80, size=9, komi=6.5)
         assert sent[0]["includePolicy"] is True

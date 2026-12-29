@@ -48,6 +48,7 @@
 .desk-top:has(#research:not([hidden])) #welcome .btn { padding:9px 12px; font-size:15px }
 .library-heading { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-bottom:14px }
 .library-heading h2 { margin-right:auto }
+.first-saved { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; overflow-wrap:anywhere }
 #home-recent { color:var(--ink-dim); border-top:1px solid var(--panel-edge) }
 #home-recent button { color:var(--ink); border-radius:0 }
 #home-recent p { font-size:13px; margin:14px 0 }

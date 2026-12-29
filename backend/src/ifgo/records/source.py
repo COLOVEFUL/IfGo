@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 
 from ifgo import runtime
 from ifgo.errors import OperationError, RecordError
-from ifgo.review_cache import read_analysis, review_opening
+from ifgo.review_cache import parse_analysis, read_analysis, review_opening
 from ifgo.sgf import SgfGame, parse_sgf
+from ifgo.wire.review import cached_analysis
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,3 +55,30 @@ def _read_review_analysis(f: Path, game: SgfGame) -> dict | None:
     return read_analysis(
         f, review_opening(game), game.size, len(game.moves) + 1, key=_record_key(f)
     )
+
+
+def published_analysis(path: Path, game: SgfGame, version: str) -> tuple[dict | None, str | None]:
+    """摘要与可见估值必须来自同一份已发布文件，旧曲线仍可只读展示。"""
+    try:
+        raw = path.with_suffix(".analysis.json").read_bytes()
+    except OSError:
+        return None, None
+    key = _record_key(path)
+    data = parse_analysis(raw, review_opening(game), game.size, len(game.moves) + 1, key=key)
+    if not data or data.get("record_version", version) != version:
+        return None, None
+    result = cached_analysis(data)
+    if (
+        not result
+        or result.get("file") != key
+        or result.get("record_version") != version
+        or result.get("pick_version") != 2
+        or not result.get("visits")
+        or not all((result.get(k) or "").strip() for k in ("fingerprint", "backend", "model"))
+    ):
+        return result, None
+    return result, hashlib.sha256(raw).hexdigest()
+
+
+def human_side(game: SgfGame, file: str) -> int | None:
+    return None if file.replace("\\", "/").casefold().startswith("imported/") else game.player_color

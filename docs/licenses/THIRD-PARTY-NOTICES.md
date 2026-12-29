@@ -52,3 +52,9 @@ Vue 3.5.48 用于复盘任务和关键手列表，随本地构建产物分发。
 ## 其他
 
 - 字体使用操作系统自带字体栈（KaiTi / SimSun / Microsoft YaHei / Georgia 等），未分发字体文件
+
+## 自包含 Windows 目录包 · Standalone Windows distribution
+
+使用 uv 单独获取 python-build-standalone Windows x64 的 CPython 3.12.14。Python 的许可随运行时置于 `runtime/LICENSE.txt`。运行依赖按 `backend/uv.lock` 选择，发行清单列出实际安装版本，保留各 wheel 自带的许可文件、版权声明和元数据。构建工具 uv、Node、npm 与开发依赖不随包交付。
+
+The standalone package includes CPython 3.12.14 for Windows x64 from python-build-standalone. See `runtime/LICENSE.txt` and each installed distribution's `runtime/packages/*.dist-info` directory for license texts and notices. The runtime inventory is recorded in `manifest.json`.

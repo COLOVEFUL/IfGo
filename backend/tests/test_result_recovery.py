@@ -72,6 +72,10 @@ def test_pending_sgf_prevents_replacement_until_retry(library, monkeypatch, tmp_
         records = list(tmp_path.glob("*/*.sgf"))
         assert len(records) == 1
         assert "RE[W+R]" in records[0].read_text(encoding="utf-8")
+        saved = app.session_info()["saved_record"]
+        assert saved["file"] == records[0].relative_to(tmp_path).as_posix()
+        actual = await main.record_detail(saved["file"])
+        assert saved["record_version"] == actual["record_version"]
         if not restart:
             assert app.view()["game"]["saved_file"] == records[0].relative_to(tmp_path).as_posix()
         await main.new_game(main.NewGameReq(revision=app.revision))

@@ -1,0 +1,774 @@
+"""复盘棋力的确定性样本、对照向量和隔离作业。"""
+
+import asyncio
+import hashlib
+import json
+import math
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from urllib.parse import urlencode
+
+import pytest
+from pydantic import ValidationError
+
+from ifgo import main, settings
+from ifgo.analysis_queue import EngineError
+from ifgo.review.jobs import ReviewReq
+from ifgo.review.profile import estimate, log_probability, schedule, select, selections
+from ifgo.review.scale import RANKS, SCALE
+from ifgo.rules import BLACK, WHITE
+from ifgo.sgf import SgfGame, parse_sgf
+from ifgo.wire.events import ws_event
+from ifgo.wire.review import StrengthRequest, StrengthSnapshot
+
+
+def sample(length=170):
+    game = SgfGame(moves=[(i % 2 + 1, i) for i in range(length)])
+    positions = [{"winrate_black": 0.5, "best": {"point": 0}} for i in range(length + 1)]
+    return game, positions
+
+
+def test_select_limits_and_interleaving():
+    game, positions = sample(172)
+    positions[10]["winrate_black"] = 0.05
+    positions[169]["winrate_black"] = 0.95
+    positions[12]["winrate_black"] = 0.04999
+    positions[14]["winrate_black"] = 0.95001
+    positions[16]["best"] = None
+    positions[18]["best"] = {"point": None}
+    game.moves[20] = (BLACK, None)
+    assert select(game, "x", positions, WHITE).eligible == 80
+    assert select(game, "x", positions, BLACK).eligible == 75
+    game, positions = sample(138)
+    for i in range(10, 76, 2):
+        positions[i]["best"] = None
+    black, white = selections(game, "x", {"positions": positions})
+    assert black.eligible == 31
+    assert black.status == "too_short"
+    assert white.numbers == tuple(range(14, 139, 4))
+    assert list(schedule((black, white))) == [(WHITE, n) for n in white.numbers]
+    positions[10]["best"] = {"point": 0}
+    black = select(game, "x", positions, BLACK)
+    assert black.numbers == (11, *range(77, 138, 2))
+    assert list(schedule((black, white)))[:2] == [(BLACK, 11), (WHITE, 14)]
+
+
+@pytest.mark.parametrize(
+    ("attr", "value"),
+    [
+        ("komi", 0.5),
+        ("initial_player", WHITE),
+        ("initial_stones", ((BLACK, 0),)),
+        ("size", 13),
+        ("size", 9),
+        ("handicap", 1),
+    ],
+)
+def test_no_profile_for_special_openings(attr, value):
+    game, positions = sample()
+    setattr(game, attr, value)
+    assert select(game, "x", positions, BLACK).status == "unsupported"
+
+
+@pytest.mark.parametrize("marker", ["CP[IfGo]IGHC[B]", "CP[PlayGo]PGHC[B]"])
+def test_import_identity_and_no_label_leakage(marker):
+    raw = f"(;SZ[19]KM[375]AP[foxwq]{marker}PB[A]PW[B]BR[1k]WR[3d]RE[B+R];B[aa](;W[])(;W[dd]))"
+    game = parse_sgf((raw + "(;SZ[9])").encode())
+    assert game.komi == 7.5
+    assert game.moves == [(BLACK, 0), (WHITE, None)]
+    _, positions = sample()
+    assert select(game, "x.sgf", positions, WHITE).status == "ai"
+    assert select(game, "imported/x.sgf", positions, WHITE).status == "too_short"
+    other = parse_sgf(
+        raw.replace("PB[A]PW[B]BR[1k]WR[3d]RE[B+R]", "PB[B]PW[A]BR[3d]WR[1k]RE[W+R]").encode()
+    )
+    game.moves = other.moves = sample()[0].moves
+    assert selections(game, "x", {"positions": positions}) == selections(
+        other, "x", {"positions": positions}
+    )
+
+
+@pytest.mark.parametrize(
+    ("p", "expected"),
+    [
+        (0.198, ["1k", "1d"]),
+        (0.18, ["1k"]),
+        (0.2 * math.exp(-0.02), ["1k", "1d"]),
+        (0.2 * math.exp(-0.02001), ["1k"]),
+    ],
+)
+def test_near_ties(p, expected):
+    row = [0.10] * len(RANKS)
+    row[4:6] = [0.2, p]
+    assert estimate([tuple(map(math.log, row))] * 32) == expected
+
+
+def test_scattered_and_endpoints():
+    rows = [
+        (0.0,) * 4 + (math.log(4), 0.0, 0.0, math.log(4.2 if i < 24 else 2)) + (0.0,) * 6
+        for i in range(32)
+    ]
+    assert estimate(rows) == ["1k", "3d"]
+    assert estimate([(1.0,) * len(RANKS)] * 32) == []
+    assert estimate([(1.0,) + (0.0,) * (len(RANKS) - 1)] * 32) == ["20k"]
+    assert estimate([(0.0,) * (len(RANKS) - 1) + (1.0,)] * 32) == ["9d"]
+    assert log_probability([0.0] * 361 + [1.0], 0) == math.log(1e-6)
+
+
+def block_rows(*peaks):
+    return [
+        tuple(0.0 if i in group else -1.0 for i in range(len(RANKS)))
+        for group in peaks
+        for _ in range(8)
+    ]
+
+
+def test_width_and_low_information():
+    assert estimate(block_rows(*[(3, 5)] * 4)) == ["5k", "1d"]
+    assert estimate(block_rows(*[(3, 4, 5)] * 4)) == ["5k", "1d"]
+    assert estimate(block_rows(*[(0, 13)] * 4)) == []
+    assert estimate(block_rows((5,), (), (), ())) == []
+    assert estimate(block_rows((0,), (1,), (0,), (1,))) == ["20k", "15k"]
+    assert estimate(block_rows((11,), (13,), (11,), (13,))) == ["7d", "9d"]
+
+
+def test_disagreement_and_tied_votes():
+    # 只有一段支持 7D。它独胜 13 次，平分 54 次，合计 40 票，刚过 15%。
+    rows = block_rows((4,), (4,), (4,), (11,))
+    assert estimate(rows) == ["1k", "7d"]
+    assert estimate(rows[::-1]) == ["1k", "7d"]
+    # 降低最后一段的分差，7D 只赢 13 次，少数组合无法单独拉宽两端。
+    rows[24:] = [tuple(x * 0.75 for x in row) for row in rows[24:]]
+    assert estimate(rows) == ["1k"]
+    assert estimate(block_rows((3,), (3,), (7,), (7,))) == ["5k", "3d"]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [[(0.0,) * len(RANKS)] * 31, [(0.0,) * (len(RANKS) - 1)] * 32, [(math.nan,) * len(RANKS)] * 32],
+)
+def test_invalid_scores(rows):
+    with pytest.raises(EngineError):
+        estimate(rows)
+
+
+def test_published_trial(monkeypatch):
+    data = json.loads(
+        (Path(__file__).resolve().parents[2] / "docs/product/strength-review/trial.json").read_text(
+            "utf-8"
+        )
+    )
+    assert [rank for rank in RANKS if rank in data["档位"]] == data["档位"]
+    # 原始十档只供历史回归，线上十四档拒绝这些不完整的向量。
+    old = data["双方"][0]["分组平均对数概率"][0]
+    with pytest.raises(EngineError):
+        estimate([tuple(old)] * 32)
+    monkeypatch.setattr("ifgo.review.profile.RANKS", tuple(data["档位"]))
+    # 复用旧版公开的分组均值，独立核对新版聚合，保留原始实测的 v1 预期。
+    assert data["算法"] == "human-profile-v1"
+    for side, expected in zip(data["双方"], [["5k", "1d"], ["1k", "1d"]], strict=True):
+        rows = [tuple(block) for block in side["分组平均对数概率"] for _ in range(8)]
+        assert estimate(rows) == expected
+
+
+def test_snapshot_range_validation():
+    sides = [
+        {"color": 1, "eligible": 34, "sampled": 32, "status": "estimated", "ranks": ["5k", "1d"]},
+        {"color": 2, "eligible": 33, "sampled": 32, "status": "indistinct", "ranks": []},
+    ]
+    snap = {
+        "file": "test",
+        "record_version": "r",
+        "analysis_revision": "a",
+        "basis": "b",
+        "job_id": "j",
+        "seq": 1,
+        "scale": SCALE,
+        "scope": "both",
+        "state": "done",
+        "completed": 896,
+        "total": 896,
+        "sides": sides,
+        "error": None,
+    }
+    StrengthSnapshot.model_validate(snap)
+    for ranks in ([], ["1k", "1k"], ["1d", "1k"], ["20k", "9d"], ["unknown"]):
+        with pytest.raises(ValidationError):
+            StrengthSnapshot.model_validate(
+                {**snap, "sides": [{**sides[0], "ranks": ranks}, sides[1]]}
+            )
+    for patch in (
+        {"state": "running"},
+        {"scale": "human-profile-v1"},
+        {"scale": "human-profile-v2"},
+        {"scope": "white"},
+        {"total": 448, "completed": 448},
+    ):
+        with pytest.raises(ValidationError):
+            StrengthSnapshot.model_validate({**snap, **patch})
+    for patch in ({"sampled": 31}, {"eligible": 31}, {"ranks": ["1d"]}, {"status": "ready"}):
+        with pytest.raises(ValidationError):
+            StrengthSnapshot.model_validate({**snap, "sides": [sides[0], {**sides[1], **patch}]})
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        [],
+        [0.0] * 362,
+        [-1.0, 1.0] + [0.0] * 360,
+        *([bad] + [0.0] * 360 + [1.0] for bad in (None, True, -2, math.inf, math.nan, 1.1)),
+    ],
+)
+def test_invalid_distribution(policy):
+    with pytest.raises(EngineError) as exc:
+        log_probability(policy, 0)
+    assert exc.value.code == "engine.human_policy_missing"
+
+
+def corpus(folder, name="a", *, as_ai=False, same_side=False):
+    game, _ = sample(76)
+    game.moves[0] = (BLACK, None)
+    game.moves[10] = (BLACK, 0)
+    if same_side:
+        game.moves[10:] = [(3 - color, point) for color, point in game.moves[10:74]]
+    if as_ai:
+        game.player_color = WHITE
+    path = folder / f"{name}.sgf"
+    path.write_bytes(game.to_sgf().encode())
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    positions = [
+        {
+            "n": i,
+            "winrate_black": 0.5,
+            "score_lead_black": 0,
+            "ownership": [0.0] * 361,
+            "best": {"point": 0, "winrate_black": 0.5, "score_lead_black": 1},
+        }
+        for i in range(len(game.moves) + 1)
+    ]
+    data = {
+        "file": path.name,
+        "record_version": digest,
+        "model": "unit",
+        "backend": "eigen",
+        "visits": 160,
+        "fingerprint": "a" * 64,
+        "pick_version": 2,
+        "perspective": "black",
+        "positions": positions,
+    }
+    raw = json.dumps(data).encode()
+    path.with_suffix(".analysis.json").write_bytes(raw)
+    return {
+        "file": path.name,
+        "record_version": digest,
+        "analysis_revision": hashlib.sha256(raw).hexdigest(),
+    }
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "RECORDS_DIR", tmp_path)
+    weights = tmp_path / "human.gz"
+    weights.write_bytes(b"weights")
+    host = main.AppState()
+    monkeypatch.setattr(main, "state", host)
+    engine = SimpleNamespace(
+        ready=True,
+        fingerprint="a" * 64,
+        human_fingerprint=hashlib.sha256(b"weights").hexdigest(),
+        human_model=weights,
+        analyze=AsyncMock(),
+        backend="eigen",
+        model=Path("unit"),
+        is_gpu=False,
+    )
+    host.engine.engine = engine
+    host.engine.ensure_started = AsyncMock(return_value=engine)
+    host.broadcast = AsyncMock()
+    host.refresh_records = lambda: None
+    return host, engine, corpus(tmp_path)
+
+
+async def request(params, status=200, *, post=False, trusted=True, build=b"source/4"):
+    scope = {
+        "type": "http",
+        "scheme": "http",
+        "client": ("127.0.0.1", 9999),
+        "method": "POST" if post else "GET",
+        "path": "/api/review/strength",
+        "headers": [
+            (b"host", b"127.0.0.1:9999"),
+            (b"content-type", b"application/json"),
+            (b"x-ifgo-build", build),
+            (b"origin", b"http://127.0.0.1:9999" if trusted else b"https://example.org"),
+        ],
+        "query_string": b"" if post else urlencode(params).encode(),
+    }
+    send = AsyncMock()
+    await main.app(
+        scope,
+        AsyncMock(return_value={"type": "http.request", "body": json.dumps(params).encode()}),
+        send,
+    )
+    start, content = (call.args[0] for call in send.await_args_list)
+    assert start["status"] == status, content
+    if not post and status == 200:
+        assert dict(start["headers"])[b"cache-control"] == b"no-store"
+    return json.loads(content["body"])
+
+
+async def check_inputs(host, engine, params):
+    initial = await request(params)
+    assert initial["state"] == "idle"
+    assert initial["total"] == 896
+    host.engine.ensure_started.assert_not_awaited()
+    engine.analyze.assert_not_awaited()
+    await request({}, 422)
+    await request(dict(params, file="../x.sgf"), 404)
+    await request(dict(params, record_version="old"), 409)
+    await request(dict(params, analysis_revision="old"), 409)
+    start = dict(params, basis=initial["basis"], action="start")
+    await request(start, 403, post=True, trusted=False)
+    await request(start, 409, post=True, build=b"old")
+    await request(dict(start, action="cancel"), 422, post=True)
+    await request(dict(start, job_id="bad"), 422, post=True)
+    await request(dict(start, basis="stale"), 409, post=True)
+    return start
+
+
+async def check_missing(start, engine, params):
+    engine.human_model.write_bytes(b"changed")
+    blocked = await request(params)
+    assert blocked["state"] == "blocked"
+    assert blocked["sides"][0]["reason"]["code"] == "strength.weights"
+    await request(start, 503, post=True)
+    engine.human_model = None
+    assert (await request(params))["sides"][0]["reason"]["code"] == "engine.human_model_required"
+    await request(start, 503, post=True)
+    assert engine.fingerprint == "a" * 64
+
+
+def test_strength_transport_and_full_run(session, tmp_path):
+    host, engine, params = session
+    calls = []
+    busy = False
+
+    async def answer(moves, **kwargs):
+        nonlocal busy
+        assert not busy
+        busy = True
+        assert kwargs["size"] == 19
+        assert kwargs["priority"] == -100
+        assert kwargs["max_visits"] == 1
+        assert kwargs["root_symmetries"] == 8
+        assert moves[0] == (BLACK, None)
+        player = kwargs["to_move"]
+        calls.append((len(moves) + 1, kwargs["human_profile"]))
+        hot = kwargs["human_profile"] == ("rank_1d" if player == BLACK else "rank_9d")
+        point = 0 if len(moves) == 10 else len(moves)
+        weights = [0.0] * 362
+        weights[point] = 0.2 if hot else 0.1
+        weights[-1] = 1 - weights[point]
+        await asyncio.sleep(0)
+        busy = False
+        return SimpleNamespace(to_move=player, human_policy=weights)
+
+    async def run():
+        engine.analyze.side_effect = answer
+        start = await check_inputs(host, engine, params)
+        first = await request(start, post=True)
+        assert first["state"] == "queued"
+        task = host.strength.active.task
+        other = await request(dict(start, file="./a.sgf"), post=True)
+        assert other["job_id"] == first["job_id"]
+        assert all(not s["ranks"] for s in first["sides"])
+        await task
+        done = await request(params)
+        assert done["state"] == "done", done
+        assert done["scale"] == "human-profile-v3"
+        assert done["completed"] == 896
+        assert [s["ranks"] for s in done["sides"]] == [["1d"], ["9d"]]
+        assert [s["sampled"] for s in done["sides"]] == [32, 32]
+        assert (await request(start, post=True)) == done
+        assert len(calls) == 896
+        assert calls[:14] == [(11, "rank_" + r) for r in RANKS]
+        assert host.game is None
+        assert sorted(p.name for p in tmp_path.iterdir()) == [
+            "a.analysis.json",
+            "a.sgf",
+            "human.gz",
+        ]
+        assert main.AppState().strength.recent == {}
+        await check_missing(start, engine, params)
+
+    asyncio.run(run())
+
+
+def test_busy_cancel_shared_retries_and_shutdown(session, tmp_path):
+    host, engine, params = session
+
+    async def run():
+        jobs = host.strength
+        entered = asyncio.Event()
+
+        async def wait(*args, **kwargs):
+            entered.set()
+            await asyncio.Future()
+
+        engine.analyze.side_effect = wait
+        second = corpus(tmp_path, "b", as_ai=True)
+        idle = await request(second)
+        assert idle["sides"][0]["status"] == "ai"
+        assert idle["total"] == 448
+        start = dict(params, basis=(await request(params))["basis"], action="start")
+        active = await request(start, post=True)
+        await entered.wait()
+        busy = await request(dict(second, basis=idle["basis"], action="start"), 409, post=True)
+        assert busy["detail"]["code"] == "strength.busy"
+        cancel = dict(start, action="cancel", job_id=active["job_id"])
+        stopped = await request(cancel, post=True)
+        assert stopped["state"] == "cancelled"
+        assert (await request(cancel, post=True)) == stopped
+        assert jobs.active is None
+        assert engine.analyze.await_count == 1
+        again = await request(start, post=True)
+        await request(cancel, 409, post=True)
+        assert (await request(params))["job_id"] == again["job_id"]
+        task = jobs.active.task
+        await jobs.shutdown()
+        assert task.done()
+        assert jobs.active is None
+        assert not jobs.recent
+        await request(start, 409, post=True)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["queue", "wrong", "policy", "weights", "replace", "remove", "revision", "engine", "force"],
+)
+def test_invalidated_strength(session, tmp_path, failure):
+    host, engine, params = session
+
+    async def run():
+        entered = asyncio.Event()
+        proceed = asyncio.Event()
+
+        async def answer(*args, **kwargs):
+            entered.set()
+            await proceed.wait()
+            if failure == "queue":
+                raise EngineError(code="engine.queue_timeout")
+            return SimpleNamespace(
+                to_move=WHITE if failure == "wrong" else kwargs["to_move"],
+                human_policy=[] if failure == "policy" else [0.0] * 361 + [1.0],
+            )
+
+        engine.analyze.side_effect = answer
+        start = dict(params, basis=(await request(params))["basis"], action="start")
+        await request(start, post=True)
+        task = host.strength.active.task
+        await entered.wait()
+        path = tmp_path / "a.sgf"
+        if failure == "weights":
+            engine.human_model.write_bytes(b"new")
+        if failure == "replace":
+            path.write_bytes(path.read_bytes().replace(b"Black", b"Other"))
+        if failure == "remove":
+            path.unlink()
+        if failure == "revision":
+            with path.with_suffix(".analysis.json").open("ab") as f:
+                f.write(b" ")
+        if failure == "engine":
+            host.engine.engine = None
+            await host.engine_changed()
+        if failure == "force":
+            await host.reviews.submit(ReviewReq(file="a.sgf", force=True))
+            job = host.reviews.active["a.sgf"]
+            job.task.cancel()
+            await asyncio.gather(job.task, return_exceptions=True)
+        proceed.set()
+        await asyncio.gather(task, return_exceptions=True)
+        assert host.strength.active is None
+        if failure in ("engine", "force"):
+            assert not host.strength.recent
+            return
+        if failure == "weights":
+            assert engine.analyze.await_count == 1
+        snap = host.strength.recent["a.sgf"]
+        assert snap["state"] == "error"
+        assert not any(s["ranks"] for s in snap["sides"])
+        if failure in ("queue", "wrong", "policy"):
+            detail = await request(params)
+            assert (
+                detail["error"]["code"]
+                == {
+                    "queue": "engine.queue_timeout",
+                    "wrong": "review.invalid_result",
+                    "policy": "engine.human_policy_missing",
+                }[failure]
+            )
+        elif failure != "weights":
+            await request(params, 404 if failure == "remove" else 409)
+
+    asyncio.run(run())
+
+
+def test_strength_recent_is_bounded(session, tmp_path):
+    host, engine, _ = session
+
+    async def run():
+        engine.analyze.side_effect = EngineError(code="engine.queue_full")
+        for i in range(17):
+            query = corpus(tmp_path, str(i))
+            payload = await request(query)
+            await host.strength.control(
+                StrengthRequest(**query, basis=payload["basis"], action="start")
+            )
+            await host.strength.active.task
+        assert len(host.strength.recent) == 16
+        assert "0.sgf" not in host.strength.recent
+        host.engine.ensure_started.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_blocked_model_releases_inflight_query(session):
+    host, engine, params = session
+
+    async def run():
+        entered = asyncio.Event()
+
+        async def wait(*args, **kwargs):
+            entered.set()
+            await asyncio.Future()
+
+        engine.analyze.side_effect = wait
+        idle = await request(params)
+        start = dict(params, basis=idle["basis"], action="start")
+        job = await request(start, post=True)
+        await entered.wait()
+        engine.human_model.write_bytes(b"new-weights")
+        blocked = await request(params)
+        assert blocked["state"] == "blocked"
+        assert host.strength.active is None
+        cancel = dict(start, action="cancel", job_id=job["job_id"])
+        assert (await request(cancel, post=True))["state"] == "cancelled"
+        assert engine.analyze.await_count == 1
+        engine.human_model.write_bytes(b"weights")
+        other = corpus(engine.human_model.parent, "other")
+        retry = dict(other, action="start", basis=(await request(other))["basis"])
+        submitted = await request(retry, post=True)
+        await request(cancel, post=True)
+        assert host.strength.active.snapshot["job_id"] == submitted["job_id"]
+        await host.strength.shutdown()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("mass", "valid"),
+    [
+        (0.999, True),
+        (1.001, True),
+        (math.nextafter(0.999, 0), False),
+        (math.nextafter(1.001, 2), False),
+    ],
+)
+def test_probability_closed_interval(mass, valid):
+    policy = [0.5, mass - 0.5] + [-1.0] * 360
+    if valid:
+        assert log_probability(policy, 0) == math.log(0.5)
+    else:
+        with pytest.raises(EngineError):
+            log_probability(policy, 0)
+
+
+def test_same_side_move_does_not_spoil_other_player(session, tmp_path):
+    host, engine, _ = session
+    params = corpus(tmp_path, "consecutive", same_side=True)
+
+    async def answer(moves, **kwargs):
+        assert moves[9][0] == WHITE
+        assert moves[10] == (WHITE, 0)
+        assert moves[-1][0] != kwargs["to_move"]
+        assert kwargs["to_move"] == BLACK
+        policy = [0.0] * 362
+        policy[len(moves)] = 0.5 if kwargs["human_profile"] == "rank_1d" else 0.125
+        policy[-1] = 0.999 - policy[len(moves)]
+        return SimpleNamespace(to_move=BLACK, human_policy=policy)
+
+    async def run():
+        engine.analyze.side_effect = answer
+        idle = await request(params)
+        assert [s["eligible"] for s in idle["sides"]] == [32, 31]
+        assert idle["total"] == 448
+        await request(dict(params, action="start", basis=idle["basis"]), post=True)
+        await host.strength.active.task
+        result = await request(params)
+        assert result["state"] == "done"
+        assert engine.analyze.await_count == 448
+        assert result["sides"][0]["ranks"] == ["1d"]
+        assert result["sides"][1]["status"] == "too_short"
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("dan", [2, 4, 6, 8])
+def test_dan_steps(dan):
+    assert ("20k", "15k", "10k", "5k", "1k", *(f"{i}d" for i in range(1, 10))) == RANKS
+    i = RANKS.index(f"{dan}d")
+    assert estimate(block_rows(*[(i,)] * 4)) == [f"{dan}d"]
+    assert estimate(block_rows(*[(i, i + 1)] * 4)) == [f"{dan}d", f"{dan + 1}d"]
+
+
+def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同一个隔离实例。
+    host, engine, params = session
+    paused = asyncio.Event()
+    calls = []
+
+    async def answer(moves, **kwargs):
+        color = kwargs["to_move"]
+        calls.append(color)
+        await paused.wait()
+        weights = [0.0] * 362
+        point = 0 if len(moves) == 10 else len(moves)
+        weights[point] = 0.3 if kwargs["human_profile"] == "rank_4d" else 0.05
+        weights[-1] = 1 - weights[point]
+        return SimpleNamespace(to_move=color, human_policy=weights)
+
+    async def run():
+        engine.analyze.side_effect = answer
+        base = dict(params, basis=(await request(params))["basis"], action="start")
+        await request(dict(base, scope="red"), 422, post=True)
+        black = dict(base, scope="black")
+        white = dict(base, scope="white")
+        jobs = host.strength
+        queued = await request(black, post=True)
+        assert queued["scope"] == "black"
+        assert queued["total"] == 448
+        assert (await request(black, post=True))["job_id"] == queued["job_id"]
+        await request(white, 409, post=True)
+        await request(base, 409, post=True)
+        task = jobs.active.task
+        paused.set()
+        await task
+        finished = await request(params)
+        assert calls == [1] * 448
+        assert finished["sides"][0]["ranks"] == ["4d"]
+        assert finished["sides"][1]["status"] == "ready"
+        assert (await request(black, post=True)) == finished
+        await check_supplement(base, white, finished)
+
+    async def check_supplement(base, white, finished):
+        jobs = host.strength
+        paused.clear()
+        next_job = await request(base, post=True)
+        assert next_job["scope"] == "white"
+        assert next_job["total"] == 448
+        assert next_job["sides"][0] == finished["sides"][0]
+        assert (await request(white, post=True))["job_id"] == next_job["job_id"]
+        cancel = dict(white, action="cancel", job_id=next_job["job_id"])
+        await request(dict(cancel, scope="black"), 409, post=True)
+        cancelled = await request(cancel, post=True)
+        assert cancelled["sides"] == finished["sides"]
+        engine.analyze.side_effect = EngineError(code="engine.queue_full")
+        await request(white, post=True)
+        await jobs.active.task
+        failed = await request(params)
+        assert failed["state"] == "error"
+        assert failed["sides"] == finished["sides"]
+        engine.analyze.side_effect = answer
+        old = len(calls)
+        await request(white, post=True)
+        await request(cancel, 409, post=True)
+        task = jobs.active.task
+        paused.set()
+        await task
+        done = await request(params)
+        assert [s["ranks"] for s in done["sides"]] == [["4d"], ["4d"]]
+        assert done["total"] == done["completed"] == 448
+        assert done["scope"] == "white"
+        assert await request(base, post=True) == done
+        assert calls[old:] == [2] * 448
+        assert jobs.active is None
+        await jobs.invalidate(params["file"])
+        assert (await request(params))["state"] == "idle"
+        check_side_events(host)
+
+    asyncio.run(run())
+
+
+def check_side_events(host):
+    frames = [
+        ws_event.validate_python(c.args[0], strict=True) for c in host.broadcast.await_args_list
+    ]
+    assert frames[-1].state == "invalidated"
+    for task_id in {f.job_id for f in frames}:
+        group = [f for f in frames if f.job_id == task_id]
+        assert [f.seq for f in group] == list(range(1, len(group) + 1))
+        assert all(not hasattr(f, "sides") for f in group)
+        assert group[0].state == "queued"
+    assert {"done", "error", "cancelled"}.issubset({f.state for f in frames})
+
+
+def test_no_silent_switch_to_other_color(session, tmp_path):
+    host, engine, _ = session
+
+    async def run():
+        params = corpus(tmp_path, "human", as_ai=True)
+        snap = await request(params)
+        await request(
+            dict(params, action="start", basis=snap["basis"], scope="black"), 409, post=True
+        )
+        assert not host.strength.active
+        engine.analyze.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_limit_progress_and_invalidate_prior_side(session, monkeypatch):
+    host, engine, params = session
+    # 每次查询的模拟耗时可控，不替换异步循环使用的系统计时器。
+    ticks = iter(range(10000))
+    clock = SimpleNamespace(monotonic=lambda: next(ticks) / 16)
+    monkeypatch.setattr("ifgo.review.strength.time", clock)
+    gate = asyncio.Event()
+
+    async def answer(moves, **kwargs):
+        await gate.wait()
+        weights = [0.0] * 362
+        i = 0 if len(moves) == 10 else len(moves)
+        weights[i] = 0.3 if kwargs["human_profile"] == "rank_2d" else 0.1
+        weights[-1] = 1 - weights[i]
+        return SimpleNamespace(to_move=kwargs["to_move"], human_policy=weights)
+
+    async def run():
+        gate.set()
+        engine.analyze.side_effect = answer
+        start = dict(params, basis=(await request(params))["basis"], action="start")
+        await request(dict(start, scope="black"), post=True)
+        await host.strength.active.task
+        frames = [
+            ws_event.validate_python(c.args[0], strict=True) for c in host.broadcast.await_args_list
+        ]
+        regular = [f for f in frames if f.state == "running"]
+        assert [f.completed for f in regular] == list(range(8, 449, 8))
+        assert [f.seq for f in frames] == list(range(1, len(frames) + 1))
+        assert (await request(params))["sides"][0]["ranks"] == ["2d"]
+        gate.clear()
+        snap = await request(dict(start, scope="white"), post=True)
+        engine.human_model.write_bytes(b"overwritten")
+        await request(
+            dict(start, scope="white", action="cancel", job_id=snap["job_id"]), 409, post=True
+        )
+        assert host.strength.active is None
+        assert not host.strength.recent
+        engine.human_model.write_bytes(b"weights")
+        assert (await request(params))["state"] == "idle"
+
+    asyncio.run(run())

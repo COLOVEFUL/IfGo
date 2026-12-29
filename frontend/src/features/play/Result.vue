@@ -3,7 +3,7 @@ import UiButton from "../../ui/UiButton.vue";
 import { t } from "../../i18n";
 import { useViewActions } from "../../ui/useViewActions";
 const props = defineProps<{
-  actions: { close: () => void; back: () => void; open: () => void };
+  actions: { close: () => void; back: () => void; open: (first?: boolean) => void };
   who: string;
   line: string;
   takeover: boolean;
@@ -28,8 +28,9 @@ const actions = useViewActions(props.actions);
     <UiButton id="dlg-menu2" @click="actions.back">
       {{ t(returnSource ? "rv.return" : "play.back_menu") }}
     </UiButton>
-    <UiButton variant="primary" v-if="review" id="dlg-review" @click="actions.open">
+    <UiButton variant="primary" v-if="review" id="dlg-review" @click="actions.open()">
       {{ t("practice.review") }}
     </UiButton>
+    <UiButton v-if="review" id="dlg-first" @click="actions.open(true)">{{ t("first.start") }}</UiButton>
   </div>
 </template>

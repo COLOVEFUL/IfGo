@@ -756,16 +756,28 @@ async def check_practice_source(engine, req):
     engine.fingerprint = req.fingerprint
 
 
+async def check_my_line(req, calls):
+    for point, captured in [(9, [0]), (None, [])]:
+        line = req.model_copy(update={"point": point, "line": "mine", "limit": 20})
+        response = await main.review.practice(line)
+        frames = [json.loads(row) async for row in response.body_iterator]
+        assert frames[0]["moves"] == [{"color": BLACK, "point": point, "captured": captured}]
+        assert frames[0]["record_version"] == req.record_version
+        assert frames[0]["move_count"] == 2
+        assert calls[-1][0][-1] == (BLACK, point)
+    with pytest.raises(HTTPException, match="occupied"):
+        await main.review.practice(req.model_copy(update={"point": 0, "line": "mine"}))
+
+
 def test_practice_estimate_isolated_and_versioned(review_env, tmp_path):
     async def run():
         engine, calls = setup_review_engine(review_env)
         game = review_env.sessions.game = GameSession(GameConfig())
         raw = (tmp_path / "sample.sgf").read_bytes()
         detail = await main.record_detail("sample.sgf")
-        file = detail["file"]
         req = PracticeReq(
             basis=PracticeBasis(point=None, before=(0.2, -5), best=(0.6, 1.5), after=(0.2, -5)),
-            file=file,
+            file=detail["file"],
             record_version=detail["record_version"],
             n=3,
             point=0,
@@ -793,7 +805,7 @@ def test_practice_estimate_isolated_and_versioned(review_env, tmp_path):
             "pick_version": 2,
             "perspective": "black",
         }
-        review_env.reviews.active[file] = SimpleNamespace(analysis=data)
+        review_env.reviews.active[req.file] = SimpleNamespace(analysis=data)
         with pytest.raises(HTTPException, match="occupied"):
             await main.review.practice(req)
         req.point = None
@@ -812,6 +824,7 @@ def test_practice_estimate_isolated_and_versioned(review_env, tmp_path):
         assert a["estimate"]["score_lead_black"] == 2
         assert calls[-1][0] == [(BLACK, 1), (WHITE, 0), (BLACK, 15)]
         assert calls[-1][1]["max_visits"] == 160
+        await check_my_line(req, calls)
         # 打开的旧题即使遇到同一原谱、模型和预算，也不能沿用新的答案或估值。
         req.line = "top"
         req.point = None
@@ -1296,3 +1309,32 @@ def test_source_conflict_mapped_only_at_transport(review_env):
         asyncio.run(main.record_detail("not-here.sgf"))
     assert mapped.value.status_code == 404
     assert mapped.value.detail["code"] == raw.value.code == "record.not_found"
+
+
+def test_published_analysis_revision(review_env, tmp_path):
+    async def run():
+        setup_review_engine(review_env)
+        await main.review.review_analyze(ReviewReq(file="sample.sgf"))
+        await review_env.reviews.active["sample.sgf"].task
+        path = tmp_path / "sample.analysis.json"
+        first = await main.record_detail("sample.sgf")
+        raw = path.read_bytes()
+        assert first["analysis_revision"] == hashlib.sha256(raw).hexdigest()
+        data = json.loads(raw)
+        data["positions"][0]["winrate_black"] = 0.41
+        path.write_text(json.dumps(data), encoding="utf-8")
+        changed = await main.record_detail("sample.sgf")
+        assert changed["analysis_revision"] != first["analysis_revision"]
+        assert changed["analysis_revision"] == hashlib.sha256(path.read_bytes()).hexdigest()
+        del data["fingerprint"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        old = await main.record_detail("sample.sgf")
+        assert old["analysis"]
+        assert old["analysis_revision"] is None
+        path.write_bytes(b"invalid")
+        assert (await main.record_detail("sample.sgf"))["analysis_revision"] is None
+        path.write_bytes(raw)
+        (tmp_path / "sample.sgf").write_bytes(b"(;SZ[9];B[ba];W[aa];B[ab];W[])")
+        assert (await main.record_detail("sample.sgf"))["analysis_revision"] is None
+
+    asyncio.run(run())

@@ -39,9 +39,24 @@ def inventory(root):
     return dict(sorted(files.items()))
 
 
+def build_digest(metadata):
+    # 元数据与发行文件分开核对，避免把清单自身纳入循环摘要。
+    fields = {k:v for k,v in metadata.items() if k != "files"}
+    return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
+
+
 def verify(root):
     expected = json.loads((root / "manifest.json").read_text("utf-8"))
+    if not isinstance(expected,dict) or type(expected.get("format")) is not int or expected["format"] != 1:
+        raise ValueError("发行清单格式无效")
     actual = inventory(root)
+    if "runtime" in expected or (root / "runtime").exists():
+        required = ("runtime/python.exe", "runtime/python312.dll", "runtime/python312._pth",
+                    "runtime/LICENSE.txt", "runtime/packages/uvicorn/__init__.py")
+        if (not isinstance(expected.get("runtime"),dict) or not expected["runtime"].get("dependencies")
+            or any(f not in actual for f in required)
+            or (root/"runtime/build.sha256").read_text("ascii").strip() != build_digest(expected)):
+            raise ValueError("自包含运行时或清单不完整")
     for path in sorted(set(actual) | set(expected["files"])):
         if actual.get(path) != expected["files"].get(path):
             raise ValueError(f"文件缺失、多余或已改变 {path}")
@@ -155,6 +170,11 @@ def prepare(identity, offline, force, rebuild=False):
     exe = env / "Scripts/python.exe"
     marker = env / ".ifgo-build"
     source = identity == SOURCE
+    if not source and (ROOT / "runtime").is_dir():
+        bundled = ROOT / "runtime/python.exe"
+        if not bundled.is_file() or not (ROOT / "runtime/python312._pth").is_file():
+            raise ValueError("请重新解压自包含版到新目录")
+        return bundled
     if env.is_symlink() or env.resolve() != env.absolute():
         raise ValueError("运行环境须位于安装目录内")
     if source and (rebuild or not source_page_ready()):
@@ -249,6 +269,8 @@ def main():
     home = data_home()
     if packaged and home.is_relative_to(ROOT):
         raise ValueError("IFGO_HOME 应放在版本目录外，例如 ../IfGoData")
+    if packaged and args.restore and args.target and args.target.resolve().is_relative_to(ROOT):
+        raise ValueError("请选择程序目录以外的新数据目录进行恢复")
     os.environ["IFGO_HOME"] = str(home)
     process = None
     if args.backup or args.restore or args.check_backup:
@@ -270,7 +292,7 @@ def main():
             if args.only:
                 action += ["--only", *args.only]
         return subprocess.run(
-            [exe, "-B", "-I", "-m", "ifgo.backup", *action], cwd=ROOT / "backend"
+            [exe, "-B", "-I", "-X", "utf8", "-m", "ifgo.backup", *action], cwd=ROOT / "backend"
         ).returncode
     with launch_lock(home):
         other = probe(args.port)
@@ -287,13 +309,13 @@ def main():
             exe = prepare(identity, args.offline, args.prepare or args.dev, args.dev)
             if packaged:
                 subprocess.run(
-                    [exe, "-B", "-I", "-m", "ifgo.backup", "--upgrade"], cwd=home, check=True
+                    [exe, "-B", "-I", "-X", "utf8", "-m", "ifgo.backup", "--upgrade"], cwd=home, check=True
                 )
             if args.prepare:
                 print("准备完成")
                 return 0
             process = subprocess.Popen(
-                [exe, "-B", "-I", "-m", "ifgo", "--port", str(args.port)],
+                [exe, "-B", "-I", "-X", "utf8", "-m", "ifgo", "--port", str(args.port)],
                 cwd=home if packaged else ROOT / "backend",
             )
             for _ in range(120):

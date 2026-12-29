@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, Field, FiniteFloat
+from pydantic import BaseModel, Field, FiniteFloat, StrictInt
 
 from ifgo import settings
 from ifgo.analysis_queue import SharedQueries, short_analysis
@@ -47,7 +47,9 @@ class PracticeReq(BaseModel):
     fingerprint: str | None = None
     model: str
     backend: str
-    line: Literal["played", "top"] | None = None
+    engine_id: str | None = None
+    line: Literal["played", "top", "mine"] | None = None
+    limit: Literal[10, 20] = 10
     basis: PracticeBasis | None = None
 
     def matches(self, data: dict | None, area: int) -> bool:
@@ -137,4 +139,86 @@ async def evaluate_choice(
     return {
         "move": move,
         "estimate": {key: estimate[key] for key in ("winrate_black", "score_lead_black")},
+    }
+
+
+class SparReq(PracticeReq):
+    sequence: list[StrictInt | None] = Field(min_length=1, max_length=7)
+
+
+def _verify_spar(req: SparReq, engine) -> None:
+    if (
+        req.line is not None
+        or len(req.sequence) % 2 != 1
+        or req.point != req.sequence[0]
+        or (len(req.sequence) > 1 and not req.engine_id)
+    ):
+        raise OperationError(reason="invalid", code="move.illegal")
+    if (
+        not engine
+        or not req.fingerprint
+        or engine.fingerprint != req.fingerprint
+        or engine.model.name != req.model
+        or engine.backend != req.backend
+        or req.visits != settings.review_visits(is_gpu=engine.is_gpu)
+        or (req.engine_id is not None and req.engine_id != engine.instance_id)
+    ):
+        raise OperationError(reason="conflict", code="practice.unavailable")
+
+
+async def spar_reply(record: SgfGame, req: SparReq, engine, queries: SharedQueries):
+    """第一手为本次选择，随后玩家可再走三手。短局不持有活动棋或写入磁盘。"""
+    _verify_spar(req, engine)
+    validate_choice(record, req)
+    board = Board(
+        record.size,
+        record.komi,
+        initial_stones=record.initial_stones,
+        initial_player=record.initial_player,
+    )
+    history = record.moves[: req.n - 1]
+    for side, point in history:
+        board.play(side, point)
+    color = record.moves[req.n - 1][0]
+    steps = []
+
+    def append(p):
+        nonlocal color
+        if steps and board.is_over_by_passes():
+            raise OperationError(reason="invalid", code="move.illegal")
+        try:
+            move = board.play(color, p)
+        except IllegalMove as exc:
+            raise OperationError(reason="invalid", code=exc.code) from exc
+        steps.append({"color": color, "point": p, "captured": move.captured})
+        history.append((color, p))
+        color = opponent(color)
+
+    for p in req.sequence:
+        append(p)
+    if not board.is_over_by_passes():
+        try:
+            result = await short_analysis(
+                engine,
+                history,
+                queries=queries,
+                scope=("spar", req.file, req.record_version, req.n),
+                size=record.size,
+                komi=record.komi,
+                initial_stones=record.initial_stones,
+                to_move=color,
+                max_visits=req.visits,
+            )
+        except EngineError as exc:
+            raise OperationError(reason="conflict", code=exc.code, params=exc.params) from exc
+        if result.to_move != color or (not result.top_is_pass and not result.best_moves):
+            raise OperationError(reason="conflict", code="practice.unavailable")
+        append(None if result.top_is_pass else result.best_moves[0]["point"])
+    return {
+        "record_version": req.record_version,
+        "n": req.n,
+        "engine_id": engine.instance_id,
+        "moves": steps,
+        "ended": len(steps) >= 8 or board.is_over_by_passes(),
+        "visits": req.visits,
     }

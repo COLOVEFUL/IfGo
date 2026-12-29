@@ -188,30 +188,47 @@ export function createAnalysisController(flow: ReviewFlow, ports: {
     }
   }
 
-  async function reloadAnalysis(): Promise<void> {
+  let publication = 0;
+  async function reloadAnalysis(): Promise<"replaced" | "updated" | undefined> {
     if (!visible() || !flow.detail) return;
     const current = flow.detail;
     const source = reviewSource();
     const expected = flow.activeJob;
     const control = flow.controlSerial;
+    const serial = ++publication;
+    flow.publishing = serial;
+    flow.publishFailed = false;
+    updateButtons();
     try {
       const loaded = await api<RecordDetail>(
         `/api/records/${encodeURIComponent(current.file)}`,
         undefined,
         flow.reads.signal,
       );
-      if (!source() || expected !== flow.activeJob || control !== flow.controlSerial) return;
+      if (serial !== flow.publishing || !source() || expected !== flow.activeJob || control !== flow.controlSerial) return;
       if (loaded.file !== current.file || loaded.record_version !== current.record_version) {
+        flow.publishFailed = true;
         toast(t("err.record_stale"), true);
-        return;
+        return "replaced";
       }
       // 只替换分析，保留盘面投影与正在核对的最新作业。
       flow.analysis = publishedAnalysis({ ...current, analysis: loaded.analysis });
       current.analysis = flow.analysis;
+      current.analysis_revision = loaded.analysis_revision;
+      flow.publishedJob = expected?.status === "done" ? expected.job_id : undefined;
       render();
+      return "updated";
     } catch (e) {
-      if (source() && expected === flow.activeJob && control === flow.controlSerial) toast(errText(e), true);
+      if (flow.publishing === serial && source() && expected === flow.activeJob && control === flow.controlSerial) {
+        flow.publishFailed = true;
+        toast(errText(e), true);
+      }
+    } finally {
+      if (flow.publishing === serial) {
+        flow.publishing = 0;
+        if (visible()) updateButtons();
+      }
     }
   }
-  return { acceptSnapshot, projectJob, startAnalysis, syncReview };
+  return { acceptSnapshot, projectJob, startAnalysis, syncReview, reloadAnalysis };
 }

@@ -179,6 +179,12 @@ class Card(Strict):
     created: Stamp
 
 
+class DueSummary(Strict):
+    count: int = Field(ge=0)
+    now: Stamp
+    upcoming: Stamp | None
+
+
 class StudyCatalog(Strict):
     cards: list[Card]
     now: Stamp

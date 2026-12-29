@@ -2,6 +2,7 @@
 import UiButton from "./UiButton.vue";
 import { ref, nextTick } from "vue";
 import { t } from "../i18n";
+import { stateSynchronized } from "../api";
 import type { GameState, PausedGame } from "../types";
 
 const props = defineProps<{
@@ -42,7 +43,10 @@ function next() {
         >{{ t("board.lines", { n: active.size }) }} ·
         {{ t("save.move_count", { n: active.moves.length }) }}</span
       >
-      <b id="guard-clock">{{ clock.text }}</b>
+      <b id="guard-clock">
+        {{ !stateSynchronized && active.status === "playing" && !active.clocks["1"].unlimited
+          ? t("study.verifying") : clock.text }}
+      </b>
     </div>
     <div v-if="paused">
       <strong>{{ t("menu.vs", paused.names) }}</strong

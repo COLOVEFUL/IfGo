@@ -20,7 +20,7 @@ export function keyMoveChange(item: KeyMove, target: MoveEstimate | null = item.
   return winrateChange(item.before.winrate_black, rate, item.color);
 }
 
-export function keyMoves(record: RecordDetail, data: ReviewAnalysis | null, side: number, all = false): KeyMove[] {
+export function ratedMoves(record: RecordDetail, data: ReviewAnalysis | null, side: number): KeyMove[] {
   if (!data || data.pick_version !== 2 || data.perspective !== "black"
     || typeof data.model !== "string" || !data.model.trim()
     || typeof data.backend !== "string" || !data.backend.trim()
@@ -38,13 +38,26 @@ export function keyMoves(record: RecordDetail, data: ReviewAnalysis | null, side
     if (pick !== null && (!Number.isInteger(pick) || pick < 0 || pick >= record.size ** 2)) continue;
     if ([before.winrate_black, after.winrate_black, before.best.winrate_black!].some(rate => rate < 0 || rate > 1)) continue;
     const result = assessMove(before, after, point, color);
-    if (!result?.againstPick || (result.grade !== "bad" && result.grade !== "doubtful")) continue;
+    if (!result?.againstPick) continue;
     items.push({ n, color, point, before, after, result });
   }
+  return items;
+}
+
+export function bySeverity(a: KeyMove, b: KeyMove): number {
+  return Number(b.result.grade === "bad") - Number(a.result.grade === "bad")
+    || b.result.pointLoss - a.result.pointLoss || b.result.winLoss - a.result.winLoss || a.n - b.n;
+}
+
+export function problems(items: KeyMove[]): KeyMove[] {
+  return items.filter(m => m.result.grade === "bad" || m.result.grade === "doubtful");
+}
+
+export function keyMoves(record: RecordDetail, data: ReviewAnalysis | null, side: number, all = false): KeyMove[] {
+  const items = problems(ratedMoves(record, data, side));
   // 全部关键手已按手数收集。精选先按未舍入的损失去重，选定后再恢复棋谱顺序。
   if (all) return items;
-  items.sort((a, b) => Number(b.result.grade === "bad") - Number(a.result.grade === "bad")
-    || b.result.pointLoss - a.result.pointLoss || b.result.winLoss - a.result.winLoss || a.n - b.n);
+  items.sort(bySeverity);
   const picks: KeyMove[] = [];
   for (const item of items) {
     if (picks.some(p => p.color === item.color && (Math.abs(p.n - item.n) <= 6 || p.before.best!.point === item.before.best!.point))) continue;

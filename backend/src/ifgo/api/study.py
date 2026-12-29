@@ -8,6 +8,7 @@ from ifgo.study.models import (
     AttemptRequest,
     Card,
     Comparison,
+    DueSummary,
     Id,
     Manage,
     Question,
@@ -24,6 +25,12 @@ router = APIRouter(prefix="/api/study")
 @map_failures
 async def collect(req: PracticeReq) -> Card:
     return await service.collect(req)
+
+
+@router.get("/due")
+@map_failures
+async def due() -> DueSummary:
+    return await service.library().run(store.due_summary, store.now())
 
 
 @router.get("/cards")

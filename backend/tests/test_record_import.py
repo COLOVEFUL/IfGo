@@ -45,6 +45,7 @@ def test_import_preserves_comments_first_mainline_and_current_game(tmp_path, mon
         assert game.black_name == "黑]方"
         assert game.moves == [(BLACK, 0), (WHITE, size + 1), (BLACK, None)]
         detail = await main.record_detail(first["file"])
+        assert first["record_version"] == detail["record_version"]
         assert detail["size"] == size
         assert detail["komi"] == 6.5
         assert [record["size"] for record in await main.records()] == [size, size]

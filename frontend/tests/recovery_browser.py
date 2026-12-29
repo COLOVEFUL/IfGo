@@ -20,6 +20,8 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from strength_browser import strength_report
+from feedback_browser import collection_updates, move_feedback, score_after_due, study_clock, study_schedule
 
 FRONTEND = Path(__file__).resolve().parents[1]
 
@@ -353,6 +355,17 @@ def setup_choices(ctx, url):
 
 def two_tabs(ctx, url):
     a, b = ctx.new_page(), ctx.new_page()
+    # 暂存真正的存谱状态帧，确定性覆盖重试 HTTP 快照先到的交接。
+    b.add_init_script("""
+    const access = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage");
+    Object.defineProperty(WebSocket.prototype, "onmessage", { ...access, set(fn) {
+      access.set.call(this, !fn ? fn : ev => {
+        if (window.holdSaved && JSON.parse(ev.data)?.game?.saved_file) {
+          window.savedFrame = () => fn.call(this,ev);
+        } else fn.call(this,ev);
+      });
+    }});
+    """)
     menu(a, url)
     dialog_navigation(a)
     a.click("#card-pvp")
@@ -1758,7 +1771,7 @@ def study_library(ctx, url, folder):
     expect(p.locator("#study-collect")).to_have_count(0)
     p.click("#practice-reveal")
     p.click("#study-collect")
-    expect(p.locator("#study-collect")).to_have_text("已收藏 · 棋桌复练")
+    expect(p.locator("#study-collect")).to_have_text("已收藏 · 棋桌 → 错题复练")
     p.click("#practice-back")
     p.click("#nav-desk")
     record.unlink()
@@ -1794,6 +1807,50 @@ def study_library(ctx, url, folder):
     finally:
         en.close()
     print("通过：收藏后脱离原谱，键盘复练、停着未评分与窄屏英文历史")
+
+
+def group_study(ctx, url):
+    from ifgo.study import store
+    cards = ctx.request.get(url + "/api/study/cards").json()["cards"]
+    with patch.object(store, "now", return_value=max(c["due"] for c in cards) + 2):
+        p = ctx.new_page()
+        p.set_viewport_size({"width":390, "height":844})
+        menu(p, url)
+        before = ctx.request.get(url + "/api/study/cards").json()["cards"]
+        p.route("**/api/study/cards", lambda route:route.abort(), times=1)
+        p.click("#due-start")
+        p.route("**/api/study/question?*", lambda route:route.abort(), times=1)
+        p.click("#study-refresh")
+        expect(p.locator("#study-refresh")).to_be_visible()
+        p.click("#study-refresh")
+        expect(p.locator("#study-board")).to_be_focused()
+        p.click("#batch-skip")
+        expect(p.locator("#batch-total")).to_contain_text("跳过 1")
+        assert before == ctx.request.get(url + "/api/study/cards").json()["cards"]
+        p.click("#batch-more")
+        p.click("#study-reveal")
+        p.click("#batch-next")
+        expect(p.locator("#batch-total")).to_contain_text("直接揭晓 1")
+        p.route("**/api/study/cards", lambda r:r.abort(), times=1)
+        p.click("#batch-more")
+        expect(p.locator("#study-refresh")).to_be_visible()
+        p.click("#study-list")
+        expect(p.locator("#study-refresh")).to_have_count(0)
+        expect(p.locator("#study-due")).to_be_visible()
+        p.click("#dlg-close")
+        p.click("#due-start")
+        def lose_response(route):
+            assert route.fetch().ok
+            route.abort()
+        p.route("**/api/study/attempts",lose_response,times=1)
+        p.click("#study-pass")
+        expect(p.locator(".study-error").first).to_be_visible()
+        p.evaluate("window.dispatchEvent(new Event('focus'))")
+        p.click("#batch-end")
+        expect(p.locator("#batch-total")).to_contain_text("已答 1")
+        assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        p.close()
+    print("通过：棋桌直接短练、跳过、下一组、揭晓与小结")
 
 
 def practice_order(ctx, url, folder):
@@ -1952,6 +2009,69 @@ def variation_size(page, before):
     print("通过：调节大小时原谱、推荐和变化图步数保持，收起后方向键和退出恢复")
 
 
+def spar_exercise(page):
+    calls = []
+    def reply(route):
+        req = route.request.post_data_json
+        calls.append(req["sequence"])
+        assert req["point"] == 0 and len(req["sequence"]) == len(calls)*2-1
+        steps = [{"point":v, "color":2-i%2,"captured":[]} for i,v in enumerate([*calls[-1],len(calls)])]
+        route.fulfill(json={"moves":steps,"visits":req["visits"],"n":req["n"],"engine_id":"cpu",
+            "record_version":req["record_version"],"ended":len(steps)==8})
+    def reference(route):
+        req = route.request.post_data_json
+        assert req["line"] == "top" and req["engine_id"] == "cpu"
+        steps = [{"point":i,"color":2-i%2,"captured":[]} for i in range(8)]
+        route.fulfill(content_type="application/x-ndjson", body=json.dumps({"moves":steps,
+            "done":True,"record_version":req["record_version"],"move_count":req["n"]-1})+"\n")
+    path = "**/api/review/spar"
+    other = "**/api/review/practice"
+    page.route(path,reply)
+    page.route(other,reference)
+    page.click("#spar-open")
+    page.set_viewport_size({"width":390,"height":844})
+    page.wait_for_function("""() => {
+        const d=document.querySelector('.spar'), c=document.querySelector('#spar-board').getBoundingClientRect();
+        return d.scrollWidth<=d.clientWidth+1 && c.width>250 && c.right<innerWidth;
+    }""", timeout=4000)
+    page.set_viewport_size({"width":1366,"height":768})
+    for _ in range(3):
+        page.click("#spar-pass")
+    expect(page.locator("#spar-status")).to_contain_text("短局已结束")
+    page.click("#spar-prev")
+    page.click("#spar-reference")
+    expect(page.locator(".spar strong")).to_contain_text("一选线 · 7")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".spar strong")).to_contain_text("一选线 · 6")
+    page.keyboard.press("ArrowRight")
+    page.click("#spar-reference")
+    expect(page.locator(".spar strong")).to_contain_text("本次尝试 · 7")
+    page.keyboard.press("Escape")
+    expect(page.locator(".compare-list")).to_be_visible()
+    assert len(calls) == 4
+    page.unroute(path,reply)
+    held = []
+    page.route(path,lambda route:held.append(route),times=1)
+    with page.expect_request(path):
+        page.click("#spar-open")
+    page.click("#spar-stop")
+    held.pop().abort()
+    page.click("#spar-reference")
+    expect(page.locator(".spar strong")).to_contain_text("一选线 · 1")
+    expect(page.locator("#spar-next")).to_be_disabled()
+    page.click("#spar-close")
+    page.route(path,lambda route:held.append(route),times=1)
+    with page.expect_request(path):
+        page.click("#spar-open")
+    page.evaluate("window.dispatchEvent(new Event('ifgo-instance'))")
+    expect(page.locator("#spar-restart")).to_be_visible()
+    held.pop().abort()
+    expect(page.locator(".spar strong")).to_contain_text("本次尝试 · 1")
+    page.click("#spar-close")
+    page.unroute(other,reference)
+    print("通过：独立短局、AI 先应、三次续下、同步步数回看及退出")
+
+
 def paired_review(page):
     # 一条线短一手，不能用另一条的长度推进。等价的棋局、预算和题目须随两条请求一起发送。
     seen = {}
@@ -2014,6 +2134,168 @@ def paired_review(page):
     print("通过：双线基准、共同可用步数、窄屏同位切换、失败返回")
 
 
+def recent_games(ctx, url, folder):
+    record = folder / "recent-set.sgf"
+    record.write_bytes(b"(;SZ[9]KM[7.5]DT[2026-10-31]RU[Chinese]TM[300]OT[30x3];B[dd];W[ee];B[ab];W[ff])")
+    cache = practice_cache(record, 4, {2: {"point":0,"winrate_black":0.45,"score_lead_black":-3},
+        4: {"point":1,"winrate_black":0.3,"score_lead_black":-8}})
+    data = json.loads(cache.read_text())
+    data["fingerprint"] = "d" * 64
+    cache.write_text(json.dumps(data))
+    p = ctx.new_page()
+    p.set_viewport_size({"width":390, "height":844})
+    menu(p, url)
+    p.click("#card-records")
+    p.click("#lib-rescan")
+    p.check('[data-compare-file="recent-set.sgf"]')
+    p.click("#lib-compare")
+    selects = p.locator(".recent-report select")
+    selects.first.select_option("2")
+    selects.nth(1).select_option("human")
+    selects.nth(2).select_option("teaching")
+    p.route("**/api/review/snapshot?*", lambda r:r.fulfill(json={"kind":"job","job":{
+        "file":record.name,"record_version":data["record_version"],"status":"running",
+        "job_id":"active","seq":0,"progress":0,"total":5}}), times=1)
+    p.click("#recent-run")
+    expect(p.locator(".recent-report")).to_contain_text("分析任务已变化")
+    expect(p.locator(".recent-set")).to_have_count(0)
+    p.click("#recent-run")
+    expect(p.locator(".recent-set")).to_contain_text("均损 5.50")
+    expect(p.locator(".recent-set")).to_contain_text("教学局")
+    assert p.locator("#dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    p.click(".recent-set .recent-actions button:last-child")
+    expect(p.locator("#practice-title")).to_contain_text("第 4 手")
+    p.click("#practice-back")
+    expect(p.locator("#rv-label")).to_have_text("4 / 4")
+    p.close()
+    delete_fixture(record)
+    delete_fixture(cache)
+    print("通过：个人近况选择、核对、窄窗和回到原谱盲练")
+
+
+def first_interrupted(ctx, url, folder):
+    record = folder / "first-queue.sgf"
+    record.write_bytes(b"(;SZ[9];B[aa];W[bb])")
+    detail = ctx.request.get(url + "/api/records/first-queue.sgf").json()
+    job = {"file":record.name, "record_version":detail["record_version"], "job_id":"queue",
+           "seq":0, "progress":0, "total":3, "status":"running"}
+    page = ctx.new_page()
+    sockets, reads = [], []
+    page.route_web_socket("**/ws",lambda s:sockets.append(s))
+    page.route("**/api/review/analyze", lambda route:route.fulfill(json={"kind":"job","job":job}))
+    page.route("**/api/review/snapshot?*", lambda route:route.fulfill(json={"kind":"idle","status":"paused"}))
+    menu(page,url)
+    page.click("#card-records")
+    page.click("#lib-rescan")
+    page.click('[data-f="first-queue.sgf"]')
+    expect(page.locator("#rv-label")).to_have_text("0 / 2")
+    with page.expect_response("**/api/review/analyze"):
+        page.evaluate("""window.dispatchEvent(new CustomEvent('open-review',
+            {detail:{file:'first-queue.sgf',first:true}}))""")
+    page.keyboard.press("Shift+Tab")
+    assert not page.evaluate("document.activeElement.id.startsWith('nav-')")
+    page.locator('[data-first-side="1"]').press("Enter")
+    expect(page.locator("#first-heading")).to_be_focused()
+    page.route("**/api/records/first-queue.sgf",lambda route:reads.append(route))
+    with page.expect_request("**/api/records/first-queue.sgf"):
+        sockets[-1].send(json.dumps({"type":"review_done","job":dict(job,seq=1,status="done",progress=3)}))
+    expect(page.locator(".first-practice")).to_contain_text("加载中")
+    reads.pop().abort()
+    expect(page.locator("#first-control")).to_have_text("重试")
+    with page.expect_request("**/api/records/first-queue.sgf"):
+        page.click("#first-control")
+    page.wait_for_timeout(40)
+    reads.pop().fulfill(json=detail)
+    page.unroute("**/api/records/first-queue.sgf")
+    with page.expect_response("**/api/review/snapshot?*"):
+        page.evaluate("window.dispatchEvent(new Event('ifgo-instance'))")
+    expect(page.locator("#first-control")).to_have_text("重试")
+    with page.expect_request("**/api/review/analyze"):
+        page.click("#first-control")
+    page.close()
+    delete_fixture(record)
+    print("通过：等待详情、读取中断和实例切换后的主动重试")
+
+
+def recovered_entry(ctx, url, folder):
+    # 补存成功时服务可以没有活动局，不能按最近棋谱的顺序推测文件。
+    record = folder / "resolved.sgf"
+    record.write_bytes(b"(;SZ[9];B[aa])")
+    pending = ctx.request.get(url+"/api/state").json()
+    pending["game"] = None
+    pending["session"].update(finishing=True, error="recovery.save_failed", saved_record=None)
+    saved = copy.deepcopy(pending)
+    saved["state_seq"] += 1
+    saved["session"].update(finishing=False, error=None, saved_record={
+        "file":record.name, "record_version":hashlib.sha256(record.read_bytes()).hexdigest()})
+    p = ctx.new_page()
+    p.route_web_socket("**/ws",lambda ws:None)
+    p.route("**/api/state",lambda r:r.fulfill(json=pending))
+    p.route("**/api/game/retry-save",lambda r:r.fulfill(json=saved))
+    menu(p,url)
+    expect(p.locator("#desk-first")).to_have_count(0)
+    p.click("#retry-save")
+    with p.expect_request("**/api/review/analyze") as req:
+        p.click("#desk-first")
+    assert req.value.post_data_json["file"] == record.name
+    p.close()
+    delete_fixture(record)
+    print("通过：跨重启待存结果无活动局时按确认文件先练")
+
+
+def import_version_boundary(ctx, url, folder):
+    p = ctx.new_page()
+    menu(p,url)
+    searches = []
+    p.on("request",lambda req:searches.append(req.url) if req.url.endswith("/api/review/analyze") else None)
+    def replace(route):
+        reply=route.fetch()
+        target=folder/reply.json()["file"]
+        assert reply.json()["record_version"]==hashlib.sha256(target.read_bytes()).hexdigest()
+        target.write_bytes(b"(;SZ[9]PB[replaced];B[aa];W[bb])")
+        route.fulfill(response=reply)
+    p.route("**/api/records/import?*",replace,times=1)
+    with p.expect_file_chooser() as picker:
+        p.click("#home-import-first")
+    picker.value.set_files({"name":"fixed.sgf","mimeType":"application/octet-stream","buffer":b"(;SZ[9];B[aa])"})
+    expect(p.locator("#toast")).to_contain_text("已变化")
+    assert not searches
+    expect(p.locator(".practice-dialog")).to_have_count(0)
+    p.close()
+    print("通过：导入成功至首次读谱间同名换谱不发旧题")
+
+
+def first_exercise(ctx, url, folder):
+    page = ctx.new_page()
+    menu(page, url)
+    with page.expect_file_chooser() as picker:
+        page.click("#home-import-first")
+    picker.value.set_files({"name":"first.sgf", "mimeType":"application/octet-stream",
+                            "buffer":b"(;SZ[9]CP[IfGo]IGHC[W];B[aa];W[ab])"})
+    expect(page.locator("#rv-curve")).not_to_be_visible()
+    page.click("[data-first-side='2']")
+    expect(page.locator("#first-control")).to_contain_text("重试")
+    page.click("#first-watch")
+    expect(page.locator("#rv-label")).to_have_text("0 / 2")
+    record = folder / "first-local.sgf"
+    record.write_bytes(b"(;SZ[9]KM[7.5]CP[IfGo]IGHC[W];B[dd];W[ee])")
+    cache = practice_cache(record, 2, {2: {"point": 0, "winrate_black": 0.3, "score_lead_black": -8}})
+    data = json.loads(cache.read_text())
+    data["fingerprint"] = "c" * 64
+    data["visits"] = 320
+    cache.write_text(json.dumps(data))
+    page.evaluate("""window.dispatchEvent(new CustomEvent('open-review',
+        {detail:{file:'first-local.sgf',first:true}}))""")
+    expect(page.locator("#practice-title")).to_contain_text("第 2 手")
+    expect(page.locator(".compare-list")).to_have_count(0)
+    page.click("#practice-back")
+    expect(page.locator("#rv-label")).to_have_text("2 / 2")
+    page.close()
+    delete_fixture(record)
+    delete_fixture(cache)
+    print("通过：导入先练、执色隔离、无引擎回放与完整缓存盲练")
+
+
 def practice_review(ctx, url, folder):
     record = folder / "exercise.sgf"
     record.write_bytes(b"(;SZ[9]KM[7.5]CP[IfGo]IGHC[W];B[dd];W[ee])")
@@ -2060,6 +2342,8 @@ def practice_review(ctx, url, folder):
     expect(page.locator(".compare-list")).to_contain_text("命中一选")
     expect(page.locator(".compare-list .key-delta")).to_have_count(3)
     assert before_box == board.bounding_box()
+    expect(page.locator('[data-line="mine"]')).to_have_count(0)
+    spar_exercise(page)
     paired_review(page)
     # 同参数重算后不能把新一选作为旧题的第一手。
     changed = json.loads(before[1])
@@ -2067,15 +2351,42 @@ def practice_review(ctx, url, folder):
     cache.write_text(json.dumps(changed), encoding="utf-8")
     try:
         page.click('[data-line="top"]')
-        expect(page.locator("#practice-note")).to_contain_text("请返回原谱重新选题")
+        expect(page.locator("#practice-note")).to_contain_text("推演已停止")
+        expect(page.locator("#practice-note")).not_to_contain_text("未评分")
         expect(page.locator("#practice-steps")).to_be_hidden()
         expect(page.locator(".compare-list")).to_contain_text("A9")
     finally:
         cache.write_bytes(before[1])
     page.click("#practice-reset")
     page.click("#practice-pass")
-    expect(page.locator("#practice-note")).to_contain_text("未评分")
+    expect(page.locator("#practice-unscored")).to_contain_text("未评分")
     expect(page.locator(".compare-list .key-delta")).to_have_count(2)
+    path = "**/api/review/practice"
+    def my_pass(route):
+        body = route.request.post_data_json
+        assert body["line"] == "mine" and body["point"] is None
+        assert body["limit"] in (10, 20)
+        steps = [{"color":2, "point":None, "captured":[]}, {"color":1, "point":1, "captured":[]}]
+        route.fulfill(content_type="application/x-ndjson", body=json.dumps({
+            "record_version":body["record_version"], "move_count":1,"moves":steps, "done":True
+        }) + "\n")
+    page.route(path, my_pass)
+    original = page.locator(".compare-list").inner_text()
+    for _ in range(4):
+        page.click('[data-line="mine"]')
+        expect(page.locator("#practice-step")).to_contain_text("0/1")
+        page.keyboard.press("ArrowRight")
+        expect(page.locator("#practice-step")).to_contain_text("1/1")
+        page.click("#practice-prev")
+        expect(page.locator("#practice-forward")).to_be_focused()
+        page.keyboard.press("ArrowRight")
+        expect(page.locator("#practice-prev")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("dialog.practice-dialog[open]")).to_be_visible()
+        expect(page.locator("#practice-steps")).to_be_hidden()
+        expect(page.locator(".compare-list")).to_be_visible()
+        assert page.locator(".compare-list").inner_text() == original
+    page.unroute(path, my_pass)
     page.click("#practice-back")
     expect(page.locator("#rv-label")).to_have_text("2 / 2")
     assert board_box(page, "#rv-canvas")["width"] < before_box["width"]
@@ -2145,6 +2456,7 @@ def terminal_retry(page, folder):
         page.click("#dlg-menu2")
         expect(page.locator("#save-notice")).to_contain_text("终局存档")
         expect(page.locator("#dlg-review")).to_have_count(0)
+        expect(page.locator("#dlg-first")).to_have_count(0)
         page.click("#card-pvp")
         page.click("#dlg-start")
         expect(page.locator("#toast")).to_contain_text("终局存档")
@@ -2153,6 +2465,7 @@ def terminal_retry(page, folder):
         assert (folder / ".unfinished.json").exists()
     finally:
         obstacle.unlink()
+    page.evaluate("window.holdSaved=true")
     page.click("#retry-save")
     expect(page.locator("#save-notice")).to_be_hidden()
     assert not (folder / ".pending-result").exists()
@@ -2160,12 +2473,20 @@ def terminal_retry(page, folder):
     created = set(folder.glob("*/*.sgf")) - existing.keys()
     assert len(created) == 1
     assert next(iter(created)).parent == obstacle
+    expect(page.locator("#desk-first")).to_be_visible()
+    page.evaluate("window.holdSaved=false;window.savedFrame?.()")
+    expect(page.locator("#desk-first")).to_be_visible()
+    with page.expect_response("**/api/review/analyze") as first:
+        page.click("#desk-first")
+    assert first.value.request.post_data_json["file"] == next(iter(created)).relative_to(folder).as_posix()
+    page.click("#first-leave")
     assert all(path.read_bytes() == original for path, original in existing.items())
     page.click("#card-pvp")
     page.click("#dlg-start")
     move_count(page, 0)
     page.click("#btn-resign")
     page.click("#dlg-yes")
+    expect(page.locator("#dlg-first")).to_be_visible()
     page.click("#dlg-review")
     expect(page.locator("#screen-review.active")).to_be_visible()
     expect(page.locator("#rv-label")).to_have_text("0 / 0")
@@ -2183,6 +2504,56 @@ def delete_fixture(path):
             if getattr(exc, "winerror", None) != 32 or time.monotonic() >= deadline:
                 raise
             time.sleep(.02)
+
+
+def notebook_game(ctx, url, folder):
+    p = ctx.new_page()
+    menu(p,url)
+    p.click("#card-pvp")
+    p.click('#seg-size [data-v="9"]')
+    p.click("#dlg-start")
+    move_count(p,0)
+    waiting = []
+    p.route("**/api/notebook/marks?*",lambda r:waiting.append(r), times=1)
+    with p.expect_request("**/api/notebook/marks?*"):
+        p.click("#play-canvas")
+    move_count(p,1)
+    expect(p.locator('[data-bookmark="1"]')).to_be_disabled()
+    waiting[0].continue_()
+    p.click('[data-bookmark="1"]')
+    expect(p.locator('[data-bookmark="1"]')).to_have_attribute("aria-pressed","true")
+    p.click("#btn-resign")
+    p.click("#dlg-yes")
+    p.click("#dlg-review")
+    expect(p.locator("#rv-label")).to_have_text("0 / 1")
+    p.click("#rv-notes")
+    p.click('[data-mark="1"]')
+    expect(p.locator("#rv-label")).to_have_text("1 / 1")
+    p.click("#rv-takeover")
+    p.click("#btn-pass")
+    move_count(p,2)
+    p.click("#save-branch")
+    p.keyboard.press("Shift+Tab")
+    expect(p.locator(".branch-note")).to_be_focused()
+    p.fill(".branch-note","停一手再看")
+    p.click("#branch-save")
+    p.click("#btn-review")
+    p.set_viewport_size({"width":390,"height":844})
+    p.click("#rv-notes")
+    p.click(".note-view")
+    expect(p.locator("#note-board")).to_be_visible()
+    p.locator("#note-board").press("ArrowLeft")
+    expect(p.locator("#note-next")).to_be_enabled()
+    p.fill(".branch-note","再看一次")
+    p.click("#note-edit")
+    expect(p.locator(".note-view")).to_contain_text("再看一次")
+    p.click(".note-view")
+    p.click("#note-delete")
+    p.click("#note-delete-confirm")
+    expect(p.locator(".note-view")).to_have_count(0)
+    expect(p.locator('[data-mark="1"]')).to_be_visible()
+    p.close()
+    print("通过：书签回看、保存停着变化、窄窗逐步回放与编辑删除")
 
 
 def trial_source(ctx, url, folder):
@@ -3092,6 +3463,10 @@ def main():
                 ctx.on(
                     "page", lambda page: page.on("pageerror", lambda err: errors.append(str(err)))
                 )
+                if "--notebook" in sys.argv:
+                    notebook_game(ctx, url, folder)
+                    assert not errors, errors
+                    return
                 brand_and_upgrade(browser, url)
                 library_focus_and_safe_text(ctx, url)
                 local_diagnostics(ctx, url)
@@ -3121,10 +3496,22 @@ def main():
                 review_late_control(ctx, url, folder)
                 stale_reports(ctx,url,folder)
                 practice_review(ctx, url, folder)
+                first_exercise(ctx, url, folder)
+                recovered_entry(ctx, url, folder)
+                import_version_boundary(ctx,url,folder)
+                first_interrupted(ctx, url, folder)
+                recent_games(ctx, url, folder)
                 practice_order(ctx, url, folder)
                 study_library(ctx, url, folder)
+                group_study(ctx, url)
+                study_clock(ctx, url)
+                move_feedback(ctx, url, folder, practice_cache)
+                study_schedule(ctx, url)
+                score_after_due(ctx, url)
+                collection_updates(ctx, url)
                 storage_controls(ctx, url, folder)
                 review_curve_layout(ctx, url, folder)
+                strength_report(ctx, url, folder, practice_cache)
                 recover_missing_state(ctx,url)
                 ordered_update(ctx, url, legacy=False)
                 ordered_update(ctx, url, legacy=True)
@@ -3139,4 +3526,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # 笔记用例会占用一个试下位，使用单独服务和数据根，不影响轮换初始状态。
+    if "--notebook" not in sys.argv:
+        subprocess.run([sys.executable, "-B", __file__, "--notebook"], check=True)
     main()

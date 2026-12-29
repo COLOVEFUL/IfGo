@@ -1,5 +1,15 @@
 # IfGo 产品评估与下一步改进方案
 
+**2026 年 12 月 29 日 · 后续实现**　R06 自选点推演、R04 先练入口、R05 到期短练、R13 个人近况、R07 局中书签、R11 变化笔记与 R08 独立短局已接入工作区。Windows 新增自包含目录包。见[当前使用说明](../../README.zh-CN.md)与[离线验收](../engineering/delivery.md)。下文保留各次设计和评审时的范围。
+
+**2026 年 12 月 29 日 · 棋力评估优化提案**　[调研与产品设计](strength-report/design.html)（[PDF 评审版](../../output/pdf/IfGo-棋力评估优化方案.pdf)）和[双语离线交互稿](strength-report/index.html)。按手数查看双方表现，选择重下一手，体验单方估算与后台进度。交互稿使用本机模拟棋的[实测统计](strength-report/evidence.json)，棋风区间与进度为示意。P0 分段和 P1 单方估算已接入程序。实际棋力报告保留五个级位，1D 到 9D 逐段实算，单方 448 次，双方 896 次。原型和 PDF 保留评审时的十档示例，个人近况已支持本次会话多谱比较，棋站标尺仍为候选方案。
+
+**2026 年 12 月 29 日**　R13 [本局棋力区间](../engineering/ai-analysis.md#双方棋力与整谱版本)改为八方向平均和分组复算。片段差异较大时可显示更宽的参考范围。见[同谱复测](../engineering/performance.md#r13-棋力区间重复性--2026-12-29)。下方交互稿与 PDF 保留首版设计。
+
+**2026 年 12 月 28 日**　R13 [复盘双方棋力评估 · 离线交互稿](strength-review/index.html)（[PDF 评审版](../../output/pdf/IfGo-复盘双方棋力评估.pdf)）可对比人类棋风、野狐、OGS 和个人近况四种标尺，查看样谱实测及重下入口。首版已实现[本局人类棋风参考](../../openspec/specs/review-strength/spec.md)，见[归档方案](../../openspec/changes/archive/2026-12-28-add-review-strength-estimation/design.md)与[独立验收](../../openspec/verification/2026-12-28-add-review-strength-estimation/round-3.md)。野狐、OGS 仍为候选标尺。
+
+**2026 年 12 月 27 日**　[产品演进方案与候选需求](evolution/README.md)（[PDF 评审版](../../output/pdf/IfGo-产品演进方案.pdf)）基于隔离实例走查，包含两张界面概念稿、未来 90 天的优先顺序、一年方向和首批验收场景。以下保留早期评审记录。
+
 文中的实测截图保留了当时的界面和旧名称。如弈的当前标识见[图标](../../frontend/src/brand/ifgo.svg)和[字标](../../frontend/src/brand/ifgo-wordmark.svg)。
 
 2026 年 12 月 19 日 · 产品评审稿

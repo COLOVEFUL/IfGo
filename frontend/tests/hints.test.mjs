@@ -678,3 +678,194 @@ test("逐行接口和普通请求对 422 与结构化错误使用同一分类",a
     await assert.rejects(run(),{code:"game.stale"});
   }
 });
+
+test("双方报告按各自可评实战为分母，点 0、停着与缺失一选分开", async () => {
+  const {performanceFor} = await vite.ssrLoadModule("/src/features/review/performance.ts");
+  const moves = [null,null,null,0,null,2,null,3].map((point,i)=>({point,color:1+i%2}));
+  const positions = Array.from({length:9},(_,n)=>({n,...estimate(.5,1),best:null}));
+  const record = {file:"a",record_version:"v",size:19,moves,
+    analysis:{file:"a",record_version:"v",perspective:"black",pick_version:2,fingerprint:"f",
+      model:"test",backend:"eigen",visits:160,positions}};
+  positions[3].best = {point:0,...estimate(.5,-2)};
+  positions[5].best = {point:1,...estimate(.5,-2)};
+  const white = performanceFor(record,2);
+  assert.deepEqual([white.total,white.rated,white.hits,white.rate,white.average,white.first.n],
+    [4,2,1,50,1.5,6]);
+  assert.equal(performanceFor(record,1).average,null);
+  positions[7].best = {point:1,...estimate(.5,-6)};
+  assert.equal(keyMoves(record,record.analysis,2).length,1);
+  const next = performanceFor(record,2);
+  assert.deepEqual(next.questions.map(m=>m.n),[6,8]);
+  assert.equal(next.first.n,8);
+  positions[5].best.point=null;
+  assert.equal(performanceFor(record,2).rated,3);
+  record.analysis.fingerprint=null;
+  assert.equal(performanceFor(record,2),null);
+});
+
+test("双方估算只接受新版同谱同轮、按色有序且样本完整的参考区间", async () => {
+  const { matchesReport } = await vite.ssrLoadModule("/src/features/review/useStrength.ts");
+  const record = {file:"a",record_version:"v",analysis_revision:"c"};
+  const snap={...record,scale:"human-profile-v3",scope:"both",job_id:"j",basis:"b",completed:896,total:896,state:"done",
+    sides:[1,2].map(color=>({color,eligible:33,sampled:32,status:"estimated",ranks:["1k","1d"]}))};
+  assert.ok(matchesReport(snap,record));
+  const withBlack = patch => ({...snap,sides:[{...snap.sides[0],...patch},snap.sides[1]]});
+  assert.ok(matchesReport(withBlack({ranks:["5k","1d"]}),record));
+  assert.ok(matchesReport(withBlack({ranks:[],status:"indistinct"}),record));
+  assert.ok(matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:31}),
+    scope:"white",total:448,completed:448},record));
+  for(const patch of [{job_id:null},{basis:null},{completed:639},{state:"running"},
+    {scale:"human-profile-v1"},{scale:"human-profile-v2"},{total:448,completed:448},
+    {analysis_revision:"old"},{record_version:"old"},{file:"x"},{sides:[]},
+    {sides:[...snap.sides].reverse()}]) assert.equal(matchesReport({...snap,...patch},record),false);
+  for(const patch of [{sampled:31},{eligible:3},{ranks:["1d","5k"]},{ranks:["1k","1k"]},
+    {ranks:["10d"]},{ranks:["20k","9d"]},{ranks:[]},{status:"indistinct"},
+    {status:"indistinct",ranks:[],sampled:31},{status:"pending",ranks:[]}])
+    assert.equal(matchesReport(withBlack(patch),record),false);
+});
+
+test("棋力报告按各自的档位顺序区分单档、相邻档和宽区间", async () => {
+  const { profileRange } = await vite.ssrLoadModule("/src/features/review/useStrength.ts");
+  assert.deepEqual(profileRange(["9d"]), [13,13]);
+  assert.deepEqual(profileRange(["1k","1d"]), [4,5]);
+  assert.deepEqual(profileRange(["5k","1d"]), [3,5]);
+  assert.equal(profileRange([]), undefined);
+  assert.equal(profileRange(["1d","1k"]), undefined);
+});
+
+
+test("棋力按原始手号划分，停着和缺失一选仍占手号，尾段与题面独立", async () => {
+  const {performanceReport,initialSide,comparison} = await vite.ssrLoadModule("/src/features/review/performance.ts");
+  const moves = Array.from({length:181},(_,i)=>({color:i%2+1,point:i}));
+  moves[59].point=null;
+  const positions = Array.from({length:182},(_,n)=>({n,...estimate(.5,0),best:
+    n>=180 ? null : {point:200,...estimate(.5,n<60 ? 1 : n<120 ? 2 : 5)}}));
+  const record = {file:"a",record_version:"v",size:19,moves,
+    analysis:{file:"a",record_version:"v",perspective:"black",pick_version:2,fingerprint:"f",
+      model:"test",backend:"eigen",visits:160,positions}};
+  const parts=performanceReport(record);
+  assert.deepEqual(parts.map(p=>[p.start,p.end]),[[1,181],[1,60],[61,120],[121,180],[181,181]]);
+  assert.deepEqual(parts.map(p=>p.sides[1].rated),[89,29,30,30,0]);
+  assert.equal(parts[1].sides[1].total,30);
+  assert.equal(parts[2].sides[0].first.n,61);
+  assert.equal(parts[3].sides[0].first.n,121);
+  assert.equal(parts[0].sides[0].first.n,121);
+  assert.equal(parts[4].sides[0].total,1);
+  assert.equal(parts[4].sides[0].rate,null);
+  assert.equal(parts[4].sides[0].first,undefined);
+  assert.equal(parts[0].sides[1].questions.length,0);
+  assert.deepEqual(comparison(parts,1),{index:3,rate:0,from:2,to:5});
+  assert.equal(comparison(parts,2),undefined);
+  assert.equal(initialSide(record,2,parts[0]),2);
+  assert.equal(initialSide({...record,player_color:2},1,parts[0]),2);
+  assert.equal(initialSide(record,0,parts[0]),1);
+  assert.equal(performanceReport({...record,size:13}).length,1);
+  const short={...record,moves:moves.slice(0,60),analysis:{...record.analysis,positions:positions.slice(0,61)}};
+  assert.equal(performanceReport(short).length,1);
+});
+
+test("棋力进度只按已核实的任务及连续序号合并，未完成的一方不能提前带档",async()=>{
+  const {mergeProgress,matchesReport}=await vite.ssrLoadModule("/src/features/review/useStrength.ts");
+  const r={file:"a",record_version:"v",analysis_revision:"a"};
+  const e={...r,type:"strength_progress",scale:"human-profile-v3",basis:"test",job_id:"j",
+    scope:"white",seq:3,completed:70,total:448,state:"running",eta:50};
+  const snap={...e,seq:2,completed:40,sides:[
+    {color:1,eligible:34,sampled:32,status:"estimated",ranks:["2d","4d"]},
+    {color:2,eligible:33,sampled:2,status:"pending",ranks:[]}]};
+  assert.ok(matchesReport(snap,r));
+  const merged=mergeProgress(snap,e,r);
+  assert.equal(merged.completed,70);
+  assert.equal(merged.sides[1].sampled,5);
+  assert.deepEqual(merged.sides[0],snap.sides[0]);
+  assert.equal(mergeProgress(snap,{...e,seq:2},r),"ignore");
+  assert.equal(mergeProgress(snap,{...e,file:"other"},r),"ignore");
+  for(const patch of [{seq:4},{job_id:"x"},{basis:"x"},{state:"done"},{scope:"black"},{completed:500}])
+    assert.equal(mergeProgress(snap,{...e,...patch},r),"refresh");
+  assert.equal(matchesReport({...snap,scope:"black"},r),false);
+  assert.equal(matchesReport({...snap,sides:[snap.sides[0],{...snap.sides[1],ranks:["2d"]}]},r),false);
+});
+
+test("短练只选最早三道启用到期题，题面切换和小结独立", async () => {
+  const { dueBatch, sameTicket, totals } = await vite.ssrLoadModule("/src/features/study/batch.ts");
+  const cards = Array.from({length:8},(_,i)=>({active:true, archived:false, edition:String(i), exercise:i, revision:0, due:9-i}));
+  for(const n of [0,1,3,8]) assert.equal(dueBatch(cards.slice(0,n),10).length, Math.min(3,n));
+  assert.deepEqual(dueBatch(cards, 4).map(c=>c.due),[2,3,4]);
+  for(const diff of [{active:false},{archived:true},{edition:"x"},{revision:1},{due:11}])
+    assert.equal(sameTicket(cards[0], {...cards[0],...diff}),false);
+  assert.deepEqual(totals(["answered","skipped","pending"]),{answered:2,pending:1,skipped:1,revealed:0});
+});
+
+test("先练校验完整缓存的最低预算、来源字段和当前前缀", async () => {
+  const { firstState } = await vite.ssrLoadModule("/src/features/review/practice-entry.ts");
+  const cache = { file:"x", record_version:"v", backend:"eigen", model:"b10", fingerprint:"f",
+    visits:320, positions:[{},{},{}], pick_version:2 };
+  const detail = {file:"x",record_version:"v",analysis_revision:"a",player_color:2,moves:[{},{}]};
+  const job={fingerprint:"f",job_id:"j",backend:"eigen",model:"b10",visits:160};
+  const selection = {file:"x",loading:false};
+  const seen = [];
+  for(const item of [cache,{...cache,fingerprint:" "},{...cache,model:""},{...cache,visits:64}]) {
+    const state=firstState({detail:{...detail,analysis:item},analysis:item,reviewRunning:item!==cache,
+      activeJob:{...job,status:item===cache?"done":"running"},publishedJob:"j"},selection,
+      (side,tentative)=>{seen.push([side,tentative]);return true});
+    if (item!==cache) assert.ok(state.running && !state.empty);
+  }
+  const partial = {...cache, positions:[{},{}]};
+  firstState({detail,analysis:partial,activeJob:{...job,progress:2},reviewRunning:true},selection,
+    (side,tentative)=>{seen.push([side,tentative]);return true});
+  assert.deepEqual(seen,[[2,false],[2,true]]);
+});
+
+test("近况逐盘等权，排除重复、缺日期和异源，按时间保留十盘", async () => {
+  const { compareRecent, distribution } = await vite.ssrLoadModule("/src/features/review/recent.ts");
+  const games = Array.from({length:12}, (_,i) => {
+    const file = "g"+i;
+    const record = { file, date:"2026-01-"+String(i+1).padStart(2,"0"), record_version:"v", analysis_revision:"a",
+      size:19, komi:7.5, initial_stones:[], initial_player:1, conditions:{stated_komi:true,rule:"Chinese",main:"300",overtime:"30x3",handicap:0},
+      moves:Array.from({length:120},(_,n)=>({point:(n+i)%361,color:1+n%2})),
+      analysis:{file,record_version:"v",fingerprint:"f",perspective:"black",model:"m",backend:"eigen",visits:160,pick_version:2,
+        positions:Array.from({length:121},(_,n)=>({n,winrate_black:.5,score_lead_black:0,best:{point:300,winrate_black:.7,score_lead_black:i}}))}};
+    return {file,version:"v",record,opponent:"human",mode:"ordinary",side:1,rank:""};
+  });
+  const {sets,excluded}=compareRecent([...games,games[0]]);
+  assert.equal(sets[0].rows.length,10);
+  assert.deepEqual(sets[0].rows[0].windows,[11,11]);
+  assert.deepEqual(sets[0].summary, {median:6.5,low:4.25,high:8.75});
+  assert.equal(sets[0].older.median,4);
+  assert.equal(sets[0].newer.median,9);
+  assert.deepEqual(excluded.map(e=>e.reason),["duplicate","older","older"]);
+  assert.equal(distribution([1,2,3,4]),null);
+  games[0].record.date="2026-02-30"; games[1].side=undefined;
+  games[2].record.analysis.visits=800;
+  games[3].record.conditions.main="1800";
+  games[4].record.analysis_revision=null;
+  games[6].mode="teaching"; games[7].record.conditions.stated_komi=false;
+  const grouped=compareRecent(games);
+  assert.equal(grouped.sets.length,4);
+  assert.deepEqual(grouped.excluded.map(e=>e.reason),["date","unconfirmed","unverified","unknown"]);
+});
+
+test("先练中断后可重试，终态加载期间不误报",async()=>{
+  const { firstState }=await vite.ssrLoadModule("/src/features/review/practice-entry.ts");
+  const prompt=flow=>firstState({detail:{file:"x",moves:[{}]},...flow},{file:"x",side:1},()=>false);
+  assert.equal(prompt({}).failed,true);
+  assert.equal(prompt({activeJob:{status:"done"},publishing:1}).failed,false);
+  assert.equal(prompt({activeJob:{status:"done"},publishFailed:true}).failed,true);
+});
+
+test("引擎意外退出无附加信息时不显示占位符", async () => {
+  const { errPayloadText } = await vite.ssrLoadModule("/src/i18n.ts");
+  const error = args => errPayloadText({code:"engine.exited",args});
+  assert.doesNotMatch(error({}),/[{}]/);
+  assert.doesNotMatch(error({code:1}),/[{}]/);
+  assert.match(error({code:1,tail:"demo"}),/demo/);
+});
+
+test("先练在切换实例或任务空闲后不使用尚待重核的旧完整缓存", async () => {
+  const { firstState } = await vite.ssrLoadModule("/src/features/review/practice-entry.ts");
+  const analysis = { file:"f", record_version:"x", positions:[{},{}], backend:"eigen",
+    visits:160, fingerprint:"a", model:"B10", pick_version:2 };
+  const detail = { file:"f", record_version:"x", analysis_revision:"y", analysis, moves:[{}] };
+  const state = firstState({ detail, analysis, activeJob:null, reviewRunning:false },
+    {file:"f", side:1, loading:false}, () => assert.fail("不能提前出题"));
+  assert.equal(state.failed, true);
+});

@@ -82,6 +82,7 @@ async def startup() -> None:
 async def _stop_analysis() -> None:
     local = current_state()
     local.engine.begin_shutdown()
+    await local.strength.shutdown()
     tasks = [job.task for job in local.reviews.active.values()]
     tasks.extend(local.notifications - {asyncio.current_task()})
     tasks.extend(t for t in (local.ticker, local.warmup, local.sessions.ai_task) if t)

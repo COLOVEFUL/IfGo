@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>如弈 · IfGo | R13 复盘双方棋力评估</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142d38;--jade:#006c7a;--dim:#47646e;--line:#ccdce0;--bg:#eaf1f2;--mist:#edf6f5;--blue:#26548b;--paper:#fff;--warn:#8c4d21}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--jade);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid #1767bd;outline-offset:3px}
+nav,.page{max-width:948px;margin:auto}
+nav,header,footer,.brand,.right,.toolbar,.row,.pair,.controls,label,.stone-name{display:flex;align-items:center;gap:12px}
+nav{padding:15px 0;justify-content:center;flex-wrap:wrap;gap:9px 32px}
+nav a{text-decoration:none;font-size:14px;font-weight:600}
+.page{margin:0 auto 22px;padding:34px 54px 28px;background:var(--paper);box-shadow:0 5px 28px #1837470c;border-radius:12px}
+header,footer,.row,.toolbar{justify-content:space-between}
+header{padding-bottom:14px;border-bottom:1px solid var(--line);color:var(--dim);font-size:14px}
+footer{border-top:1px solid var(--line);padding-top:12px;margin-top:24px;font-size:13px;color:var(--dim)}
+.brand{gap:9px;color:var(--ink);font-size:18px;font-weight:700}
+.brand svg{width:30px;height:30px}
+:nth-child(n){min-width:0}
+h1,h2,h3,p,figure,ul,ol{margin:0}
+h1,h2{font-family:"STKaiti","KaiTi","Microsoft YaHei",sans-serif;line-height:1.23;font-weight:700;letter-spacing:.01em;margin:23px 0 12px}
+h1{font-size:42px}h2{font-size:34px}
+h3{font-size:19px;line-height:1.45;margin:22px 0 7px}
+h4{font-size:16px;margin:0}
+p{margin:6px 0 10px}
+.intro{font-size:17px;line-height:1.72;color:var(--dim);margin-bottom:18px}
+small,.note,figcaption{font-size:13px;color:var(--dim);line-height:1.6}
+figcaption{margin-top:10px}
+ul,ol{padding-left:1.3em}li{padding:2px 0 4px}
+strong,b{font-weight:650}
+em{font-style:normal;color:var(--jade);font-weight:700}
+.toolbar{flex-wrap:wrap;margin-bottom:12px;gap:8px;font-size:14px}
+.controls{flex-wrap:wrap;gap:6px}
+button,select{font:inherit;line-height:1.3;background:#fff;border:1px solid #b8ced3;border-radius:7px;color:var(--ink);padding:9px 13px;min-height:40px;cursor:pointer}
+button:hover,select:hover{background:#edf5f7}
+button[aria-pressed=true],button.main{background:var(--jade);border-color:var(--jade);color:white;font-weight:600}
+button[aria-pressed=true]:hover,button.main:hover{background:#005765}
+button.alt{color:var(--jade);background:transparent;font-size:14px;border:1px solid transparent}
+button.alt:hover{text-decoration:underline}
+.report{border:1px solid #c1d6da;border-radius:16px;padding:20px 26px 13px;background:linear-gradient(130deg,#f2f9f9,#fff 45%);box-shadow:0 9px 24px #142d380b}
+.report h3{margin:0;font-size:22px}
+.report .top{font-size:14px;color:var(--jade);font-weight:700}
+.pair{gap:0;margin:15px 0 10px;padding:6px 0;align-items:stretch}
+.side{flex:1;text-align:center;padding:0 12px}
+.side+.side{border-left:1px solid var(--line)}
+.stone-name{justify-content:center;gap:7px;font-size:15px}
+.stone{display:inline-block;flex:none;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#53626b,#061626 65%);box-shadow:0 2px 3px #17374942}
+.white{box-shadow:0 2px 3px #17374940,inset 0 0 0 1px #b9c6ca;background:radial-gradient(circle at 35% 30%,white 25%,#f9f8f1 52%,#b5c4c8)}
+.big{font:bold 33px/1.22 Georgia,"Microsoft YaHei",sans-serif;margin:6px 0 4px;color:var(--ink)}
+#v1{color:var(--jade)}.big.status{font:650 21px/1.5 "Microsoft YaHei UI",sans-serif}
+#bars{margin:4px 10px 12px}
+#bars .ticks,#bars .track{display:grid;grid-template-columns:repeat(10,1fr);text-align:center;font-size:12px;line-height:1.35;color:var(--dim)}
+.track{margin:6px 0;position:relative;height:10px;background:linear-gradient(to right,transparent 0 5%,#e3edef 5% 95%,transparent 95%) center/100% 2px no-repeat}
+.track::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#a7bdc4 2px,transparent 2.4px) 0 center/10% 100%;z-index:0}
+.track i{position:relative;z-index:1;background:var(--ink);border-radius:10px;margin:0 4px}
+.track:last-child i{background:var(--jade)}
+.call,.explain{padding:12px 17px;border-radius:8px;background:var(--mist);color:#174b51;margin:14px 0;font-size:15px}
+.call p{margin:2px 0}
+.explain{margin:10px 0 12px;padding:8px 12px;text-align:center;font-size:14px}
+.explain.warn{color:var(--warn);background:#faf3e9}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.63;margin:12px 0}
+td,th{padding:10px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th{background:#edf4f5;color:var(--dim);font-size:14px;font-weight:600}
+td:first-child{font-weight:600}
+.report table{table-layout:fixed;text-align:center;margin:4px 0;font-size:15px}
+.report td,.report th{text-align:center;padding:7px 3px}
+.report td{font-weight:550}
+.report td:first-child,.report th:first-child{text-align:left;font-size:14px;color:var(--dim);font-weight:400;padding-left:8px;width:26%}
+.report td:last-child,.report th:last-child{color:var(--jade)}
+.report th:last-child{color:var(--dim)}
+.actions{display:flex;justify-content:center;align-items:center;gap:2px;flex-wrap:wrap}
+.actions button{font-size:14px}
+details{font-size:14px;margin-top:8px;color:var(--dim)}
+summary{cursor:pointer;min-height:40px;padding:7px 0;color:var(--jade);font-weight:600}
+#example{color:var(--warn)}
+#calc{width:100%;height:8px;accent-color:var(--jade)}
+#run{display:block;margin:5px auto}
+[hidden]{display:none!important}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.axis{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:9px;align-items:center;margin:19px 0}
+.axis div{background:#edf5f6;padding:14px;border-top:3px solid var(--jade);border-radius:3px}
+.axis b{color:var(--jade);display:block;margin-bottom:3px}
+.axis small{display:block}
+svg.board{display:block;width:100%;height:auto;max-width:442px;margin:0 auto;border-radius:5px;box-shadow:0 3px 9px #38291629}
+.probs{font-size:14px;margin:13px 0;display:grid;gap:5px}
+.probs div{display:grid;grid-template-columns:38px 1fr 60px;gap:9px;align-items:center}
+.probs i{display:block;height:9px;border-radius:0 3px 3px 0;background:#29888b}
+.probs span{text-align:right}
+.mark{display:inline-block;width:12px;height:12px;margin:0 5px 0 2px;vertical-align:middle;border:2px solid #ab4133}
+.best{border-color:#94661a;border-radius:50%;outline:1px solid #94661a;outline-offset:2px}
+.scale-list td:first-child{width:20%}.scale-list td:nth-child(2){width:31%}
+.scale-list td,.scale-list th{padding:12px}
+.risk{border-left:3px solid #a56934;background:#fdf6ec;color:#704821;padding:12px 18px;margin-top:17px}
+.tag{display:inline-block;color:var(--jade);font-size:13px}
+dialog{width:min(520px,94vw);border:1px solid var(--line);border-radius:14px;color:var(--ink);padding:18px 24px}
+dialog::backdrop{background:#142d3880}
+dialog h3{margin:0}
+dialog .row{margin-bottom:10px}
+#boardArea{max-width:min(100%,55vh);margin:auto}
+#reveal{margin:9px auto 0;display:block}
+@media(max-width:980px){.page{margin:0 12px 15px;padding:24px 30px}}
+@media(max-width:660px){
+ body{font-size:15px}.page{margin:0 0 10px;padding:18px 14px 13px;border-radius:0}
+ header,footer{font-size:12px;gap:6px}.brand{font-size:16px}.brand svg{width:24px;height:24px}
+ h1{font-size:clamp(20px,6.3vw,29px)}h2{font-size:27px}h3{font-size:17px}h1,h2{margin-top:14px}.intro{font-size:15px}
+ nav{gap:5px 15px;padding:10px 12px}nav a{font-size:13px}
+ .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ button,select,summary{min-height:44px;font-size:14px;padding:8px 10px}
+ label{width:100%;justify-content:space-between}select{flex:1}
+ .report{padding:12px 9px}.report h3{font-size:19px}.report .row{flex-wrap:wrap;gap:3px}.report .top{font-size:13px}
+ .pair{padding:0}.side{padding:1px 3px}.big{font-size:clamp(19px,6.7vw,27px)}.big.status{font-size:17px}
+ .stone-name{gap:5px;font-size:14px}.stone{width:16px;height:16px}.side .note{font-size:12px}
+ .report td:first-child,.report th:first-child{width:25%;font-size:13px;padding-left:1px}.report td,.report th{font-size:13px;padding:8px 1px}
+ .actions button{font-size:13px;padding:6px 4px;width:100%}
+ #bars{margin:8px 0}#bars .ticks{font-size:12px}
+ td,th,.scale-list td,.scale-list th{padding:8px 5px;font-size:13px}
+ .split,.axis{display:block}.axis div{margin:9px 0}.axis>span{display:none}
+ .scale-list,.scale-list tbody,.scale-list tr,.scale-list td{display:block;width:100%!important}
+ .scale-list td{border:none;font-size:14px;padding:3px 0}.scale-list td:first-child{font-size:16px;color:var(--jade)}
+ .scale-list thead{display:none}.scale-list tr{padding:8px 0;border-bottom:1px solid var(--line)}
+ .call,.risk{font-size:14px}.row{gap:6px}.split figure{margin-bottom:14px}
+}
+@page{size:A4;margin:0}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ nav,.toolbar,.screen,dialog,details{display:none!important}
+ body{background:#fff;font-size:16px;line-height:1.7}
+ .page{width:210mm;height:296.7mm;margin:0;border-radius:0;box-shadow:none;break-after:page;position:relative;padding:12mm 15mm 16mm}
+ .page:last-of-type{break-after:auto}
+ #trial table th,#trial table td{padding:6.5px 9px}
+ header{padding-bottom:11px}footer{position:absolute;bottom:10mm;left:15mm;right:15mm}
+ h1{font-size:36px}h2{font-size:31px}h3{font-size:18px;margin-top:16px}
+ .intro{font-size:17px;line-height:1.62}
+ td,th,.scale-list td,.scale-list th{font-size:15px;padding:9px}
+ .report{box-shadow:none}.report td,.report th{font-size:14px}
+ .call,.risk{font-size:15px;padding:11px 14px}
+ .split{gap:20px}a{text-decoration:none}
+ p{margin:6px 0 9px}.axis{margin:14px 0}
+}
+</style></head><body>
+<nav aria-label="评审目录"><a href="#report">双方报告</a><a href="#scale">四种标尺</a><a href="#evidence">样谱实测</a><a href="#trial">长谱复算</a><a href="#method">计算规格</a><a href="#launch">交付与验收</a></nav>
+
+<section class="page" id="report">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　产品设计评审稿</span></header>
+<h1>这盘棋，双方下到了什么水平？</h1>
+<p class="intro">在复盘页打开「双方棋力」，先看黑白各自接近哪一档，再看一选率、平均损目和问题手。想知道差距出在哪里，可以直接重下一手。</p>
+<div class="toolbar screen"><div class="controls" aria-label="切换标尺示意">
+<button type="button" data-scale="profile" aria-pressed="true">人类棋风</button>
+<button type="button" data-scale="fox" aria-pressed="false">野狐参考</button>
+<button type="button" data-scale="ogs" aria-pressed="false">OGS 参考</button>
+<button type="button" data-scale="self" aria-pressed="false">个人近况</button></div>
+<label>场景<select id="scenario">
+<option value="ok">双方有结果</option><option value="measured">实测 · 60 手短谱</option><option value="long">实测 · 150 手长谱</option><option value="ai">人机对弈</option><option value="uncertain">一方波动较大</option><option value="missing">缺少人类模型</option><option value="idle">尚未估算</option><option value="run">后台估算中</option></select></label></div>
+<article class="report" aria-label="报告预览">
+<div class="row"><h3>双方棋力</h3><span class="top" id="scaleName">本局人类棋风参考</span></div>
+<div class="note" id="subtitle">19 路互先 · 184 手　仅反映本局选点，不能作为定级。</div>
+<div class="pair" aria-live="polite">
+<div class="side"><div class="stone-name"><i class="stone"></i><b id="name0">黑棋</b></div><div class="big" id="v0">1K～1D</div><div class="note" id="sub0">68 手符合条件 · 取样 32 手</div></div>
+<div class="side"><div class="stone-name"><i class="stone white"></i><b id="name1">白棋</b></div><div class="big" id="v1">1D～3D</div><div class="note" id="sub1">64 手符合条件 · 取样 32 手</div></div>
+</div>
+<div id="bars" aria-hidden="true">
+<div class="ticks"><span>20K</span><span>15K</span><span>10K</span><span>5K</span><span>1K</span><span>1D</span><span>3D</span><span>5D</span><span>7D</span><span>9D</span></div>
+<div class="track"><i style="grid-column:5/7"></i></div>
+<div class="track"><i style="grid-column:6/8"></i></div>
+</div>
+<div class="explain" id="hint">两方接近的棋风档在 1D 有重合，单局无法据此判定谁更强。</div>
+<progress hidden id="calc" aria-label="评估进度" max="640" value="120"></progress>
+<button hidden type="button" id="run"></button>
+<table aria-label="按实际落子方统计"><thead><tr><th>整谱表现</th><th>黑棋</th><th>白棋</th></tr></thead>
+<tbody><tr><td>可评手数</td><td id="n0">90 / 92</td><td id="n1">91 / 92</td></tr>
+<tr><td>一选率</td><td id="r0">40.0%</td><td id="r1">46.2%</td></tr>
+<tr><td>平均损目</td><td id="l0">1.1 目</td><td id="l1">0.9 目</td></tr>
+<tr><td>问题手</td><td id="k0">11 手</td><td id="k1">8 手</td></tr>
+<tr id="movesRow"><td>值得再想</td>
+<td><div class="actions"><button type="button" class="main" data-choice="0">重下黑 35</button><button class="alt" type="button" data-view="0" aria-label="看黑 35原谱">看原谱</button></div></td><td><div class="actions"><button type="button" class="main" data-choice="1">重下白 22</button><button class="alt" type="button" data-view="1" aria-label="看白 22原谱">看原谱</button></div></td>
+</tr></tbody></table>
+<details id="info"><summary>如何估算</summary><p id="basis"></p><p>两个分母不同。一选率只看可评的实际落子，问题手含疑问手和恶手。棋风抽样另排除开头、过早失去悬念的局面及明显收尾。</p></details>
+<p id="fromStudy" hidden class="note">优先回看黑 123、白 138。此处只展示统计，<a href="#trial">查看测试谱来源和复算过程</a>。</p>
+<div id="example" class="note">交互示意 · 段级与整局数字均为模拟。练习预览取自另一份 60 手样谱。</div>
+</article>
+<h3>首版建议</h3>
+<p>保留棋盘和原有左右栏，在棋手姓名旁增设入口。打开就能读整谱表现。用户需要段级参考时，再用已安装的人类棋风模型估算。两类结果独立，允许单方暂时无结论。</p>
+<p class="note">评审稿可切换四种标尺。正式产品首版建议只展示人类棋风参考，平台数据验证通过后再提供相应选项。</p>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 1 / 6</span></footer></section>
+<section class="page" id="scale">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　标尺选择</span></header>
+<h2>先决定，棋手在和谁比</h2>
+<p class="intro">给两位棋手同一个参照系。每次只展示一套结果，让用户一眼看出是在和模型、同站棋手，还是和过去的自己比较。</p>
+<table class="scale-list"><thead><tr><th>候选标尺</th><th>棋手看到的含义</th><th>适用条件与建议</th></tr></thead>
+<tbody>
+<tr><td>人类棋风档<br><span class="tag">首版推荐</span></td><td>黑棋接近 1K～1D 档<br>白棋接近 1D～3D 档</td><td>直接比较十个模型档位选择实战点的倾向。无需平台账号或训练新网络。能说明选点接近程度，不能证明段位。</td></tr>
+<tr><td>野狐段级<br><span class="tag">优先验证</span></td><td>黑棋约 3K～1D<br>白棋约 1K～3D</td><td>对常在野狐下棋的人更直观。先用近期真人棋谱校准，按棋手隔离验证。平台升降本身依赖多盘成绩。<a href="https://www.foxwq.com/soft/readme.html?lang=zh">野狐说明</a></td></tr>
+<tr><td>OGS 段级</td><td>黑棋约 5K～3K<br>白棋约 4K～2K</td><td>面向国际棋手。用 OGS 当时的等级和可靠度独立验证。跨站不能靠固定加减档数换算。<a href="https://github.com/online-go/goratings">OGS 公开实现</a></td></tr>
+<tr><td>个人近况</td><td>黑方本局均损优于自己近 20 盘中的 14 盘<br>白方未关联历史</td><td>适合跟踪进步。只收本人确认、相同条件的棋谱，历史不足只列事实。两个人的百分位不宜互相比较。</td></tr>
+</tbody></table>
+<p class="note">四行是独立的界面示例，不表示等值关系。国内业余证书与职业资格不作为自动预测输出。</p>
+<h3>从同类产品取什么</h3>
+<p><b>涨棋网</b> 把棋力测评、AI 吻合度、胜率曲线和问题手放在复盘流程里，并提供报告和成长曲线。建议如弈保留「总体判断、分项数据、下一手练习」的顺序。公开说明没有给出可核验的评分公式。<a href="https://apps.apple.com/cn/app/%E6%B6%A8%E6%A3%8B%E7%BD%91/id6748336605">开发者介绍</a></p>
+<p><b>Go Lab</b> 区分单盘手动测级、自动纳入历史与平台标尺，还说明训练样本的来源。如弈可以先让导入棋谱只影响本局，用户确认执色后再考虑归入个人趋势。<a href="https://vlabos.com/go/detail.html">官方指南</a></p>
+<div class="call"><b>读数怎么解释</b>　1K 是一级，1D 是一段，从 1K 到 1D 相邻。模型十档的间距并不相等，图上每格代表一个参照档。报告不从两条线的距离推算让几子。</div>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 2 / 6</span></footer></section>
+<section class="page" id="evidence">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　本机样谱实测</span></header>
+<h2>白 22 很常见，为什么还值得重下？</h2>
+<p class="intro">同一个落点，两个模型回答了不同的问题。白棋实战 B15，在 5K 人类棋风模型下获得约 51% 的选点概率。主引擎更看好 G17，两点相差约 13.8 目。</p>
+<div class="split"><figure><div id="sampleBoard"></div>
+<figcaption><span class="mark"></span>白 22 实战 B15　 <span class="mark best"></span>一选 G17<br>19 路样谱左上局部，盘面已走完白 22。</figcaption></figure>
+<div>
+<h4>人类模型给 B15 的选点概率</h4>
+<div class="probs"><div><b>20K</b><i style="width:60.56666666666667%"></i><span>36.34%</span></div><div><b>10K</b><i style="width:60.88333333333333%"></i><span>36.53%</span></div><div><b>5K</b><i style="width:84.91666666666667%"></i><span>50.95%</span></div><div><b>1K</b><i style="width:75.71666666666667%"></i><span>45.43%</span></div><div><b>1D</b><i style="width:63.016666666666666%"></i><span>37.81%</span></div><div><b>3D</b><i style="width:34.849999999999994%"></i><span>20.91%</span></div><div><b>5D</b><i style="width:17.099999999999998%"></i><span>10.26%</span></div><div><b>9D</b><i style="width:5.483333333333333%"></i><span>3.29%</span></div></div>
+<p class="note">横轴 0～60%，选列 8 档。各档独立预测，不要求合计 100%。这些数值也不代表白棋获胜的概率。</p></div></div>
+<h3>如果真拿这盘棋来估算</h3>
+<table><thead><tr><th>60 手样谱</th><th>黑棋</th><th>白棋</th><th>统计依据</th></tr></thead>
+<tbody>
+<tr><td>一选率</td><td>0 / 30</td><td>2 / 30</td><td>可评的非停着实战</td></tr>
+<tr><td>平均损目</td><td>5.2 目</td><td>5.4 目</td><td>逐手相对一选</td></tr>
+<tr><td>问题手</td><td>24 手</td><td>22 手</td><td>疑问手和恶手，未经精选去重</td></tr>
+<tr><td>优先重下</td><td>黑 35</td><td>白 22</td><td>先看评级，再按损目等条件选择</td></tr>
+<tr><td>可供估档</td><td>13 手</td><td>23 手</td><td>两方都少于 32 手，暂不估档</td></tr>
+</tbody></table>
+<p class="note">独立 CPU 检查 · i9-13900K / KataGo v1.19.0 Eigen / g170e-b10c128，每处预算 160 visits。人类模型 b18c384nbt-humanv0，每档 1 visit。该次结果只用于验证流程，重算可能变化。</p>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 3 / 6</span></footer></section>
+<section class="page" id="trial">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　公开测试谱 · 单盘复算</span></header>
+<h2>把同一盘棋分段再算一次</h2>
+<p class="intro">从论文作者公开的野狐测试集中取一盘棋。先用实战落点和分析数据估算，再和谱中标注对照。单盘试验只能检查方法，不能估计准确率。</p>
+<div class="call"><b>样本来源</b>　2018 年 1 月 6 日，19 路互先，贴 6.5 目，150 手。作者公开测试文件第 7 行，未使用姓名和原谱段级计算。原谱记日本规则，本次按如弈的中国规则分析。<a href="https://github.com/kyotakuboki/go-chess-strength-estimation/blob/633bfb13d58fa56d93c0b84438cf1282e22fb723/go/testing/1d.sgf#L7">查看来源</a></div>
+<table><thead><tr><th>原谱统计</th><th>黑棋</th><th>白棋</th></tr></thead><tbody>
+<tr><td>一选率</td><td>33.3%（25 / 75）</td><td>37.3%（28 / 75）</td></tr>
+<tr><td>平均损目</td><td>2.9 目</td><td>2.1 目</td></tr>
+<tr><td>问题手</td><td>30 手</td><td>25 手</td></tr>
+<tr><td>可用于估档</td><td>51 手中抽 32 手</td><td>50 手中抽 32 手</td></tr></tbody></table>
+<h3>哪些人类棋风档最接近实战？</h3>
+<table><thead><tr><th>比较手集</th><th>黑棋保留档</th><th>白棋保留档</th></tr></thead>
+<tbody><tr><td>全 32 手</td><td>5K</td><td>1K、1D</td></tr>
+<tr><td>去掉第一组</td><td>5K</td><td>1K、1D</td></tr>
+<tr><td>去掉第二组</td><td>5K</td><td>1K、1D</td></tr>
+<tr><td>去掉第三组</td><td>1K</td><td>1D</td></tr>
+<tr><td>去掉第四组</td><td>1K</td><td>1K、1D</td></tr></tbody></table>
+<p class="note">各方按实际手号把 32 个样本分成四组，分别去掉一组。每次都保留与最高分差不超过 0.02 的档位。名次变化可以暴露某段局部战斗对整盘结论的影响。</p>
+<div class="risk"><b>如何读这份结果</b>　黑棋接近 5K～1K 档，白棋接近 1K～1D 档。原谱双方均标 1D。黑棋的结果对取样片段敏感，5K 与 1K 又恰好是相邻参照档，不能取中点报成野狐 3K。</div>
+<p class="note">实测采用与上一页相同的 CPU 和模型，主网预算 160 次，每方 320 次人类策略查询。主网双槽分析耗时 89.0 秒，640 次策略查询串行耗时 106.1 秒。这是一次离线方法试验，未对不同年代、规则或平台做校准。</p>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 4 / 6</span></footer></section>
+<section class="page" id="method">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　建议首版规格</span></header>
+<h2>从一份棋谱到两份独立结果</h2>
+<p class="intro">整谱统计回答「这盘下得怎么样」，人类棋风模型回答「这些着法接近哪一档」。两次计算分开执行，也允许一方有结论，另一方暂时没有。</p>
+<div class="axis"><div><b>打开原谱</b><small>读已发布的完整分析<br>先按执色汇总</small></div><span>→</span><div><b>主动估算</b><small>每方均匀取 32 手<br>逐手对照 10 档</small></div><span>→</span><div><b>查看与重下</b><small>给出参考档或原因<br>直达一手盲练</small></div></div>
+<h3>怎么算，什么时候不出数字</h3>
+<ol>
+<li><b>按实际落子方统计。</b> 只读首盘主线。排除实战停着、缺少一选或估值不全的着手。命中一选记零损失。平均损目取该方可评手的均值，黑白方向相反，先算再保留一位小数。</li>
+<li><b>选样。</b> 首版取 19 路空盘黑先、无让子、贴 6.5 或 7.5 目。只看第 11～170 手，要求一选不是停着，落子前黑胜率在 5%～95% 之间，含边界。每方符合条件不足 32 手就不估该方。</li>
+<li><b>比较。</b> 每方把符合条件的手按顺序等分为 32 份取中点。每档都在同一批真实落子前局面读取实战点概率，比较其对数均值。只读人类策略，绝不拿主网一选概率填空。<a href="https://github.com/lightvector/KataGo/blob/v1.19.0/docs/Analysis_Engine.md#human-sl-analysis-guide">KataGo 协议</a> · <a href="https://github.com/djma/rankmle/blob/master/rank_mle.py#L297-L317">rankmle 实现</a></li>
+<li><b>检查波动。</b> 将 32 手按顺序分成四组。先计算全部样本，再依次删去一组重算，共五次。每次取距最高分不超过 0.02 的档。五次合起来只有一档或相邻两档才显示，否则提示不同片段差异较大。</li>
+</ol>
+<div class="call"><b>举例</b>　五次比较保留了 1K 和 1D，显示「接近 1K～1D 档」。如果同时出现不相邻的 5K 和 1D，就停止估档。该规则检验结果是否依赖某一段棋，不能解释为置信概率。</div>
+<h3>等待期间仍然可以复盘</h3>
+<p>相同服务内的重复请求共享进度，关闭面板不停止任务。明确取消只停止本次估算。遇到版本变化、引擎切换、策略缺失或错误，撤下失效结果并保留有效的整谱统计。正式局走时和 AI 应答始终优先。</p>
+<p class="note">成本实测 · 样谱全 60 手 × 10 档，首轮 98.88 秒，同进程立即重复 0.50 秒。在 60 手短谱上只测成本，正式流程会跳过估档。另一次 150 手长谱的实测耗时见前页。</p>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 5 / 6</span></footer></section>
+<section class="page" id="launch">
+<header><span class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="如弈 · IfGo"><path fill="#007578" d="M22 0h34a8 8 0 0 1 8 8v34a22 22 0 0 1-22 22H8a8 8 0 0 1-8-8V22A22 22 0 0 1 22 0Z"/><path fill="none" stroke="#85d9c7" stroke-width="2.2" d="M20 0v64M44 0v64M0 20h64M0 44h64"/><circle cx="44" cy="20" r="3.4" fill="#85d9c7"/><circle cx="20" cy="20" r="12" fill="#101f2a"/><circle cx="44" cy="44" r="12" fill="#fffcf2"/></svg>如弈 · IfGo</span><span>R13　验证与交付</span></header>
+<h2>怎样判断这套评估值得上线</h2>
+<p class="intro">把「程序算对了」「参考档有效」「棋手读懂了」分开验收。三者需要不同证据。</p>
+<table><thead><tr><th style="width:22%">阶段</th><th style="width:38%">交付物</th><th>建议通过条件</th></tr></thead>
+<tbody>
+<tr><td>整谱表现</td><td>双方统计、重下入口、无结果说明</td><td>手算样例逐项相符。重下回到 N−1，揭晓前不显示答案。</td></tr>
+<tr><td>本机估算</td><td>选样、十档比较、进度、取消、重试</td><td>错误与晚到消息不产生段级。640 次 CPU 空闲测量 P95 目标 ≤150 秒。</td></tr>
+<tr><td>小范围试用</td><td>至少 300 盘授权样本，30 盘各冷启三次，8 人操作验证</td><td>合格方出档 ≥60%，首次出档后三次稳定 ≥80%，至少 7 人能解释档位。</td></tr>
+<tr><td>平台校准</td><td>野狐、OGS 各做独立训练和保留测试，用当时段级作标签</td><td>显示区间的比例 ≥60%，有结果的区间覆盖标签 ≥80%，中位跨度 ≤3 级差。详见设计。</td></tr>
+</tbody></table>
+<h3>为什么首版不承诺精确到一个段位</h3>
+<p>一项围棋研究把样本分成 11 组。组合模型对单个棋手的一局样本精确命中 36.2%，允许相邻一组后为 81.4%。同一人的 15 个样本精确命中 61.6%。这些是论文实验结果，不能当作如弈的准确率，组间差异也不能直接读成一段。<a href="https://ojs.aaai.org/index.php/AIIDE/article/download/36812/38950/40889">AIIDE 2025 正式论文</a> · <a href="https://github.com/kyotakuboki/go-chess-strength-estimation">作者实现</a></p>
+<h3>先把野狐作为第一个平台试验</h3>
+<p>优先收集近期、来源及使用范围明确的真人互先谱，分别核实黑白当时段级。按棋手和时间划分训练、校准、盲测集，去掉重复谱与同盘泄漏。上线预测时去除姓名、原谱段位、输赢及对手段级。<a href="https://www.red-bean.com/sgf/properties.html#BR">SGF 字段</a> · <a href="https://github.com/rlglab/strength-estimator/blob/iclr2025/README.md#preprocessing-game-records">标签处理参考</a></p>
+<div class="risk"><b>立项建议</b>　先评审本地棋风标尺与报告原型，再按 OpenSpec 拆分开发。当前已完成样谱可行性检查和产品设计。真人标尺、准确性与交互效果都还需要独立验证。</div>
+<p class="note">配套 OpenSpec 提案为 add-review-strength-estimation。内含计算向量、接口返回示例、异常分支、双语文案及验收场景。本文门槛属于方案建议。</p>
+<footer><span>如弈　/　复盘双方棋力评估</span><span>2026.12.28　 ·　 6 / 6</span></footer></section>
+<dialog id="practice" aria-labelledby="dialogTitle">
+<div class="row"><h3 id="dialogTitle"></h3><button id="back" type="button">回到报告</button></div>
+<div id="boardArea"></div><p id="comment"></p>
+<button id="reveal" type="button" class="main">揭晓对照</button>
+<p class="note">交互示意 · 此处仅演示 60 手样谱的盘面与揭晓状态，不接收落子，不记录练习。</p>
+</dialog>
+<script>
+"use strict";
+// 仅演示文稿的固定状态，不读取个人棋谱，不访问 IfGo 服务。
+const byId = id => document.getElementById(id);
+const put = (id,value) => {byId(id).textContent=value};
+const scene=byId('scenario');
+let scale='profile';
+const sets = {
+ profile:['本局人类棋风参考','1K～1D','1D～3D','两方接近的棋风档在 1D 有重合，单局无法据此判定谁更强。','以同一组实战落点比较十档人类棋风。每手每档请求 1 次访问，按手数分块检查结果。示意整谱由 CPU 轻量版按每处 160 次搜索生成。'],
+ fox:['野狐段级参考 · 待校准','3K～1D','1K～3D','两方在 1K～1D 有重合。仅为野狐标尺的候选展示，尚无校准结果。','需要近期、经许可的野狐真人棋谱及当时段位，按棋手独立留出测试。模型档位与野狐段级没有固定对应关系。'],
+ ogs:['OGS 段级参考 · 待校准','5K～3K','4K～2K','两方在 4K～3K 有重合。此处为独立的 OGS 产品示意。','须使用单独的 OGS 样本和当时的等级可靠度校准。不能由其他标尺的结果直接换算。'],
+ self:['个人近况 · 后续候选','优于 70%','未关联','黑棋这盘的平均损目低于自己近 20 盘中的 14 盘。','由用户确认执色，选择同条件最近 20 盘，不含本盘。低于对方的平均损目不能用来推算对方的历史位置。']
+};
+const reports=[
+ ['90 / 92','91 / 92','40.0%','46.2%','1.1 目','0.9 目','11 手','8 手'],
+ ['30 / 30','30 / 30','0.0%','6.7%','5.2 目','5.4 目','24 手','22 手'],
+ ['75 / 75','75 / 75','33.3%','37.3%','2.9 目','2.1 目','30 手','25 手']
+];
+function render(){
+ const mode=scene.value, actual=mode==='measured', x=sets[scale];
+ const v=[x[1],x[2]], sub=['68 手符合条件 · 取样 32 手','64 手符合条件 · 取样 32 手'];
+ let message=x[3], how=x[4];
+ if(scale==='self'){sub[0]='本人 · 同条件 20 盘';sub[1]='仅展示本局统计'}
+ if(actual){
+  v.fill('样本不足');sub[0]='符合条件 13 手';sub[1]='符合条件 23 手';
+  message='每方至少需要 32 手。仍可查看整谱表现和重下一手。';
+  how='仓库样谱 60 手，CPU 轻量版，预算 160 次。规则会跳过本局估档。下方研究记录另做了全量取样，仅用于验证成本。';
+ }
+ const study=mode==='long';
+ byId('movesRow').hidden=study;byId('fromStudy').hidden=!study;
+ if(study){
+  v[0]='5K～1K';v[1]='1K～1D';sub[0]='51 手符合条件 · 取样 32 手';sub[1]='50 手符合条件 · 取样 32 手';
+  message='两方参考范围在 1K 有重合。原谱黑白均标 1D，模型档位不能直接等同于野狐段位。';
+  how='150 手公开研究谱，每方 32 手，每手对照十档。左列范围偏宽，因为 5K 与 1K 在十个参照档中相邻。';
+ }
+ if(mode==='ai'){v[1]='AI 对手';sub[1]='仅统计实战落子';message='本机确认黑方为人类。AI 设定档位不参与人的棋力估算。'}
+ if(mode==='uncertain'){v[1]='暂不估档';message='白棋不同片段差异较大，黑棋的结果仍可供参考。'}
+ if(['missing','idle','run'].includes(mode)){
+  v.fill(({missing:'缺少模型',idle:'尚未估算',run:'正在估算'})[mode]);
+  sub[0]='符合条件 68 手';sub[1]='符合条件 64 手';
+  message=({missing:'安装可选的人类棋风模型后即可估算。整谱统计不受影响。',idle:'本机计算可能需要几分钟，您可以继续复盘。',run:'已完成 120 / 640 次查询。关闭报告后估算仍会继续。'})[mode];
+ }
+ put('scaleName',x[0]);put('subtitle',actual?'19 路 · 60 手 · 结果未知　仅依据已记录着法。':'19 路互先 · 184 手　'+(scale==='self'?'与本人过往对局比较。':'仅反映本局选点，不能作为定级。'));
+ for(let i=0;i<2;i++){
+  put('v'+i,v[i]);put('sub'+i,sub[i]);
+  byId('v'+i).classList.toggle('status',!v[i].includes('～'));
+ }
+ put('hint',message);put('basis',how);byId('info').open=false;
+ byId('hint').classList.toggle('warn',['missing','measured','uncertain'].includes(mode));
+ byId('bars').hidden=scale!=='profile'||(mode!=='ok'&&!study);
+ const rails=document.querySelectorAll('.track i');
+ rails[0].style.gridColumn=study?'4/6':'5/7';rails[1].style.gridColumn=study?'5/7':'6/8';
+ byId('calc').hidden=mode!=='run';
+ const acts={missing:'查看安装说明',idle:'估算双方棋力',run:'取消估算（所有页面）'};
+ byId('run').hidden=!acts[mode];put('run',acts[mode]||'');
+ put('example',actual?'样谱实测 · 本次数据仅供复核。估档未启动。':'交互示意 · 段级与整局数字均为模拟。练习预览取自另一份 60 手样谱。');
+ ['n0','n1','r0','r1','l0','l1','k0','k1'].forEach((id,i)=>put(id,reports[study?2:Number(actual)][i]));
+ if(study){
+  put('example','公开单盘实测 · 该次运行只用于方法检查。');
+  put('subtitle','19 路互先 · 150 手　仅反映本局选点，不能作为定级。');
+ }
+ document.querySelectorAll('[data-scale]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.scale===scale)));
+}
+document.querySelectorAll('[data-scale]').forEach(b=>b.onclick=()=>{scale=b.dataset.scale;scene.value='ok';render()});
+scene.onchange=()=>{scale='profile';render()};
+byId('run').onclick=()=>{
+ if(scene.value==='missing'){
+  put('basis','在棋桌打开引擎管理，选择人类棋风模型并确认安装。此评审稿不执行安装。');
+  byId('info').open=true;return;
+ }
+ const cancel=scene.value==='run';
+ scene.value=cancel?'idle':'run';render();
+ if(cancel)put('hint','估算已取消。整谱统计和原局保留。');
+};
+// 两处预览采用 sample.sgf 的固定回放位置。
+const moves=[
+ {n:35,side:'黑',point:224,move:'Q8',loss:'12.2',b:[41,42,62,72,80,81,97,98,115,116,187,241,260,279,300,301,320],w:[21,40,43,59,60,61,77,78,79,96,239,259,278,288,297,317,319]},
+ {n:22,side:'白',point:77,move:'B15',loss:'13.8',b:[41,42,62,72,80,81,97,98,115,116,300],w:[21,40,43,59,60,61,78,79,96,288]}
+];
+function diagram(host,idx,show,crop=false){
+ const f=moves[idx], svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ function add(tag,attrs,parent=svg){
+  const el=document.createElementNS(svg.namespaceURI,tag);
+  for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+  parent.appendChild(el);return el;
+ }
+ const d=crop?9:19,edge=crop?212:400;
+ svg.setAttribute('viewBox','0 0 '+edge+' '+edge);svg.setAttribute('class','board');
+ svg.setAttribute('role','img');svg.setAttribute('aria-label',f.side+'第'+f.n+'手'+(show?'实战与一选对照':'落子前'));
+ const defs=add('defs',{}),prefix=host.id+'-';
+ for(const [name,a,b] of [['b','#576372','#07121e'],['w','#fffef8','#d4d1c9']]){
+  const grad=add('radialGradient',{id:prefix+name,cx:'32%',cy:'24%',r:'78%'},defs);
+  add('stop',{offset:'0%', 'stop-color':a},grad);add('stop',{offset:'100%','stop-color':b},grad);
+ }
+ const wood=add('linearGradient',{id:prefix+'wood',x2:'90%',y2:'40%'},defs);
+ ['#dfad65','#f4d398','#edc37d','#f4d298'].forEach((c,i)=>add('stop',{offset:(i/3*100)+'%','stop-color':c},wood));
+ add('rect',{width:edge,height:edge,fill:'url(#'+prefix+'wood)'});
+ for(let i=0;i<edge;i+=2.8)add('path',{d:'M'+i+' 0 q'+(Math.sin(i)*3)+' 110 0 202 t 0 220',stroke:'#8d5e25','stroke-opacity':.064,'stroke-width':.6,fill:'none'});
+ for(let i=0;i<(crop?10:d);i++){
+  const a=20+i*20, end=crop?212:380;
+  add('path',{d:'M20 '+a+' H'+end+' M'+a+' 20 V'+end,fill:'none',stroke:'#745024','stroke-width':.66});
+  const attrs={fill:'#533712','font-size':crop?7:9,'font-family':'Segoe UI','text-anchor':'middle'};
+  add('text',{...attrs,x:a,y:12}).textContent='ABCDEFGHJKLMNOPQRST'[i];
+  add('text',{...attrs,x:9,y:a+2.8}).textContent=19-i;
+ }
+ for(const i of [3,9,15])for(const j of [3,9,15])add('circle',{cx:20+i*20,cy:20+j*20,r:2,fill:'#67431c'});
+ const xy=p=>[20+p%19*20,20+Math.floor(p/19)*20];
+ for(const key of ['b','w']){
+  const list=[...f[key]];
+  if(show && (idx===0?'b':'w')===key)list.push(f.point);
+  for(const p of list){
+   const [cx,cy]=xy(p);
+   add('circle',{cx:cx+.6,cy:cy+1.3,r:9.5,fill:'#000','fill-opacity':.2});
+   add('circle',{cx,cy,r:9.45,fill:'url(#'+prefix+key+')',stroke:key==='b'?'#000':'#b1a893','stroke-width':.4});
+  }
+ }
+ if(show){
+  const [x,y]=xy(f.point);
+  add('rect',{x:x-5,y:y-5,width:10,height:10,fill:'none',stroke:idx?'#ad3023':'#ff866c','stroke-width':2});
+  for(const [r,w,c] of [[9,2,'#79471a'],[8,1,'#ffdf76'],[6,1.7,'#956011']])add('circle',{cx:140,cy:60,r,fill:'none',stroke:c,'stroke-width':w});
+ }
+ host.replaceChildren(svg);
+}
+let hand=0;
+function preview(i,show){
+ hand=i;const f=moves[i];
+ put('dialogTitle',f.side+'第 '+f.n+' 手 · '+(show?'实战对照':'请先想一想'));
+ diagram(byId('boardArea'),i,show);byId('reveal').hidden=show;
+ put('comment',show?'实战 '+f.move+'，相对一选 G17 预计少 '+f.loss+' 目。':'第 '+(f.n-1)+' 手后的局面，轮到'+f.side+'棋。你会下在哪里？');
+ if(!byId('practice').open)byId('practice').showModal();
+ if(show)byId('back').focus();
+}
+for(const b of document.querySelectorAll('[data-choice]'))b.onclick=()=>preview(+b.dataset.choice,false);
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>preview(+b.dataset.view,true);
+byId('reveal').onclick=()=>preview(hand,true);byId('back').onclick=()=>byId('practice').close();
+diagram(byId('sampleBoard'),1,true,true);render();
+</script></body></html>

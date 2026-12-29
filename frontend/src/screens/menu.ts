@@ -105,8 +105,9 @@ export const actions = {
   },
   restore: restoreGame,
   trial: restoreTrial,
-  saved: (file: string) => {
-    window.dispatchEvent(new CustomEvent("open-review", { detail: file }));
+  saved: (file: string, first = false, version?:string) => {
+    const detail = first ? {file,first,version} : version ? {file,moves:0,version} : file;
+    window.dispatchEvent(new CustomEvent("open-review", { detail }));
     showScreen("review");
   },
   review: () => {
@@ -164,12 +165,12 @@ export function initMenu(): void {
 }
 
 export function refreshResume(): void {
-  if (!isScreen("menu")) return;
   const game = currentGame();
-  const review = currentReview();
-  refreshNav();
   desk.game = game ? { ...game } : null;
   desk.session = session;
+  if (!isScreen("menu")) return;
+  const review = currentReview();
+  refreshNav();
   desk.review = "";
   const source = review ?? game?.review_source;
   const names = review ?? game?.names;

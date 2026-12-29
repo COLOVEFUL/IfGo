@@ -11,6 +11,26 @@ from rehearse import execute
 
 
 class PrepareTests(unittest.TestCase):
+    def test_runtime_metadata_integrity(self):
+        items = {"format":1, "runtime":{"python":"3.12.14","dependencies":[["example","1"]]}}
+        stamp = launch.build_digest(items)
+        self.assertEqual(stamp,launch.build_digest(items|{"files":{"a":"b"}}))
+        for patch_data in ({"format":0},{"runtime":None},{"runtime":{"dependencies":[]}}):
+            self.assertNotEqual(stamp,launch.build_digest(items|patch_data))
+
+    def test_standalone_does_not_install_packages(self):
+        with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp).resolve()):
+            exe = launch.ROOT / "runtime/python.exe"
+            exe.parent.mkdir()
+            exe.touch()
+            with patch.object(launch.subprocess, "run") as runner:
+                with self.assertRaises(ValueError):
+                    launch.prepare({"build":"offline"}, True, False)
+                (exe.parent / "python312._pth").touch()
+                for offline in (True, False):
+                    self.assertEqual(launch.prepare({"build":"offline"}, offline, True), exe)
+                runner.assert_not_called()
+
     def test_interrupted_install_never_claims_ready(self):
         with TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp).resolve()):
             env = launch.ROOT / "backend/.venv"

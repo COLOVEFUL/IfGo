@@ -24,6 +24,9 @@ export class ReviewFlow {
   syncSerial = 0;
   reviewProgress: { done: number; total: number; visits: number } | null = null;
   reviewFailed = false;
+  publishedJob?: string;
+  publishing = 0;
+  publishFailed = false;
 
   invalidateEngine() {
     this.activeHint?.controller.abort();

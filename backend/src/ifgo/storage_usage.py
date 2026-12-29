@@ -183,7 +183,7 @@ async def clear_analysis(app, root, req):
     jobs = app.reviews
     if not req.confirm:
         raise OperationError(reason="conflict", code="space.changed")
-    if jobs.cleaning or jobs.active or jobs.controls:
+    if jobs.cleaning or jobs.active or jobs.controls or app.strength.active:
         raise OperationError(reason="conflict", code="space.busy")
     jobs.cleaning = True
     task = asyncio.create_task(asyncio.to_thread(inspect_space, root, req))
@@ -196,5 +196,6 @@ async def clear_analysis(app, root, req):
     finally:
         if req.category == "analysis":
             jobs.recent.clear()
+            await app.strength.invalidate()
             app.refresh_records()
         jobs.cleaning = False

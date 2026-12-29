@@ -28,3 +28,14 @@ def analysis_id(
 ) -> str:
     payload = [1, files, backend, version, options, RULES, "ownership"]
     return hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
+
+
+def human_id(path: Path | None) -> str | None:
+    """可选人类模型独立核实，不改变主网整谱的复用条件。"""
+    if path is None:
+        return None
+    try:
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError:
+        return None

@@ -1,0 +1,135 @@
+/* 棋风档位只按顺序等距放置。右栏的棋盘和选题独立于估算任务。 */
+#strength-report {
+  --report-pad:clamp(14px,2vw,24px); --study-pad:var(--report-pad);
+  padding:0; width:min(992px,96vw); overflow-wrap:anywhere; overflow-y:auto;
+  font-size:14px; line-height:1.5; font-variant-numeric:tabular-nums;
+}
+.strength-top { position:sticky; z-index:2; top:0; background:var(--panel); border-bottom:1px solid var(--panel-edge) }
+.strength-heading { padding:10px var(--report-pad) }
+#strength-report h2 { margin:0; font:700 26px/1.2 var(--serif) }
+#strength-report h3 { margin:0; font-size:17px; line-height:1.35 }
+#strength-report .study-clock { margin:0; padding-block:4px }
+#strength-report :is(small,p) { margin:0; color:var(--ink-dim); font-size:13px }
+#strength-report .btn { white-space:normal; max-width:100%; overflow-wrap:anywhere; padding-inline:11px }
+.strength-row,.strength-controls,.strength-progress,.strength-links,.strength-pick,.strength-player {
+  display:flex; align-items:center; gap:8px;
+}
+.strength-row,.strength-progress { justify-content:space-between; flex-wrap:wrap }
+.strength-layout { display:grid; grid-template-columns:minmax(0,1fr) 33.8%; grid-template-rows:auto 1fr }
+.strength-profiles,.strength-summary { padding:15px var(--report-pad); min-width:0 }
+.strength-profiles { border-bottom:1px solid var(--panel-edge) }
+.strength-profiles .strength-row { gap:4px }
+.strength-wait { display:grid; gap:14px; padding:32px; justify-items:center }
+.strength-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:12px }
+.strength-sides>div { display:flex; flex-direction:column; align-items:stretch; gap:2px }
+.strength-player { min-width:0; gap:6px }
+.strength-player .stone-ico { flex:none; width:19px; height:19px }
+.strength-player span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink-dim); font-size:13px }
+.strength-player b { flex:none }
+.strength-sides strong { line-height:1.35; font-size:18px }
+.strength-sides .estimated { font-size:clamp(20px,1.8vw,26px) }
+.strength-ladder { margin:12px 0 0 }
+.strength-line { position:relative; height:16px; margin-inline:calc(50% / 14) }
+.strength-line::before,.strength-range,.strength-dot,.strength-line .stone-ico { position:absolute; top:50% }
+.strength-line::before { content:""; inset-inline:0; height:1px; background:#afc6cb }
+.strength-dot,.strength-line .stone-ico { transform:translate(-50%,-50%) }
+.strength-line .stone-ico { width:13px; height:13px }
+.strength-line.absent { display:none }
+.strength-dot { background:#9fb9bf; width:4px; height:4px; border-radius:50% }
+.strength-range { height:4px; transform:translateY(-50%); background:var(--ink) }
+.strength-range.white { background:white; outline:1px solid #698187 }
+.strength-scale { display:grid; grid-template-columns:repeat(14,minmax(0,1fr)); margin-top:2px; text-align:center; font-size:12px; color:var(--ink-dim) }
+.strength-controls { flex-wrap:wrap; gap:6px; margin-top:9px }
+.strength-controls:empty,.strength-feedback:empty { display:none }
+#strength-report .strength-feedback p { margin-top:6px }
+#strength-report .strength-feedback .strength-error { color:var(--red); background:var(--danger-bg) }
+#strength-report .strength-cost { margin-top:7px }
+.strength-progress { margin-top:9px; gap:4px; font-size:13px }
+.strength-progress progress { width:100%; height:9px; accent-color:var(--jade) }
+.strength-confirm { margin-top:10px; border:1px solid var(--danger-edge); border-radius:8px; padding:10px }
+.strength-summary { padding-top:13px }
+.strength-segments { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; padding:4px; margin:9px 0 6px; background:var(--soft); border-radius:9px }
+.strength-segments button {
+  display:grid; min-width:0; gap:3px; justify-items:center; color:var(--ink-dim);
+  padding:5px 0; font-size:13px; background:transparent; border:1px solid transparent; border-radius:6px;
+}
+.strength-segments button[aria-pressed=true] { color:var(--jade); background:var(--paper); border-color:#acc9ce; box-shadow:var(--choice-shadow) }
+.strength-segments button:hover { border-color:var(--jade) }
+.strength-track { width:80%; height:11px; position:relative; border-bottom:1px solid #a1babd }
+.strength-track i { position:absolute; width:2px; height:10px; background:var(--jade); transform:translateX(-50%) }
+#strength-more { width:100%; min-height:40px; margin-bottom:6px }
+#strength-report table { table-layout:fixed; width:100%; border-collapse:collapse; margin:7px 0 }
+#strength-report :is(th,td) { padding:5px 6px; text-align:right; border-bottom:1px solid var(--panel-edge) }
+#strength-report tr>:first-child { text-align:left; width:30%; font-weight:500; color:var(--ink-dim) }
+#strength-report .chosen { background:#eaf4f4 }
+#strength-report th .stone-ico { display:inline-block; vertical-align:middle; margin-bottom:3px; width:14px; height:14px }
+#strength-report .strength-hits { display:inline-block; margin-left:4px; font-size:12px; white-space:nowrap }
+.strength-practice { grid-column:2; grid-row:1/3; padding:16px 21px; background:#123d46; color:#fff; display:flex; flex-direction:column; justify-content:center; min-width:0; --focus:#9ae6dc }
+.strength-practice .strength-row { gap:4px }
+.strength-pick { padding:2px; border:1px solid #598187; background:#0b3038; border-radius:8px; gap:3px }
+.strength-pick button { min-width:43px; min-height:35px; color:#f2fbfb; border:1px solid transparent; border-radius:6px; font-weight:600; padding:4px 9px; background:transparent }
+.strength-pick button:hover { border-color:#a7dad6 }
+.strength-pick button[aria-pressed=true] { background:white; color:var(--ink) }
+.strength-board { width:min(100%,35vh,278px); aspect-ratio:1; margin:14px auto 6px; border-radius:5px; box-shadow:0 5px 14px #092b32; overflow:hidden; pointer-events:none }
+.strength-board canvas { display:block; border-radius:5px }
+#strength-report .strength-practice p { color:#d2e6e7; margin-block:4px }
+.strength-caption,.strength-empty { text-align:center }
+.strength-lead { margin:6px 0 8px }
+.strength-lead b { font-size:15px; color:white }
+#strength-report .strength-links .btn { min-height:44px; color:white; border-color:#80a7ac; background:transparent }
+#strength-report .strength-links .primary { background:#aff1dd; color:#0a3a37; border-color:#aff1dd; flex:1 }
+#strength-report .strength-links .primary:hover:enabled { background:#dcfff2 }
+#strength-report .strength-links .btn:hover:enabled { border-color:#fff }
+.strength-bottom { border-top:1px solid var(--panel-edge); padding:9px var(--report-pad) }
+.strength-bottom>p { display:inline }
+.strength-bottom summary { cursor:pointer; font-weight:600; padding-block:6px; color:var(--jade) }
+#strength-report .strength-bottom details p { margin:4px 0 8px }
+.strength-badge { font-size:12px; display:block; line-height:1.2; font-variant-numeric:tabular-nums }
+#rv-strength { min-width:108px; min-height:30px; gap:4px; padding:3px 5px; white-space:nowrap }
+#rv-strength-mobile .strength-badge { font-size:11px }
+
+@media(max-width:900px) {
+  #strength-report { width:min(96vw,650px) }
+  .strength-layout { display:flex; flex-direction:column }
+  .strength-practice { display:grid; grid-template-columns:128px minmax(0,1fr); gap:4px 16px; padding:12px var(--report-pad) }
+  .strength-board { grid-column:1; grid-row:1/4; align-self:center; margin:0 }
+  .strength-practice :is(.strength-row,.strength-lead,.strength-links) { grid-column:2 }
+  .strength-practice:has(.strength-empty) { display:flex }
+  .strength-caption { display:none }
+  .strength-lead { margin:0 }
+}
+@media(max-width:600px) {
+  #strength-report { font-size:13px; --report-pad:12px }
+  #strength-report h2 { font-size:22px }
+  #strength-report h3 { font-size:16px }
+  #strength-report .btn,.strength-pick button,#strength-more { min-height:44px; padding:5px 8px }
+  .strength-heading { padding-block:6px }
+  .strength-sides { gap:8px; margin-top:9px }
+  .strength-player .stone-ico { width:16px; height:16px }
+  .strength-profiles,.strength-summary { padding-block:12px }
+  #strength-report :is(small,p),.strength-player span { font-size:12px }
+  .strength-controls { gap:5px }
+  .strength-sides strong { font-size:16px }
+  .strength-sides strong.estimated { font-size:18px }
+  .strength-practice { display:flex; padding-block:9px 11px; gap:4px; align-items:stretch }
+  .strength-board { display:none }
+  .strength-pick { padding:1px }
+  .strength-lead b { font-size:14px }
+  .strength-scale { font-size:10px }
+  .strength-line .stone-ico { width:11px; height:11px }
+  .strength-segments { gap:2px; padding:3px }
+  .strength-segments button { font-size:12px; gap:3px }
+  #strength-report :is(th,td) { padding:4px 2px }
+  #strength-report .strength-hits { font-size:11px }
+}
+@media(max-width:380px) {
+  #strength-report { --report-pad:10px }
+  .strength-scale span:nth-child(even) { margin-top:12px }
+  .strength-scale span { justify-self:center; overflow-wrap:normal }
+  .strength-segments button { font-size:11px }
+}
+@media(forced-colors:active) {
+  .strength-ladder { display:none }
+  .strength-track i { border-left:2px solid CanvasText }
+  .strength-practice { border:1px solid CanvasText }
+}

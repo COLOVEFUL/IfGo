@@ -11,16 +11,15 @@ import { command } from "./api";
 import { GoBoard } from "./board";
 import { collapseScale } from "./board-scale";
 import { errText, t } from "./i18n";
-import { coordName } from "./domain/format";
+import { feedbackMarks, pointLabel, type Feedback } from "./features/practice/feedback";
 import { analysisSource } from "./model-label";
 import { assessMove } from "./move-grade";
-import { keyMoveChange, keyMoves, type KeyMove } from "./key-moves";
+import { keyMoves, type KeyMove } from "./key-moves";
 import { keysView, type Sidebar } from "./features/review/sidebar-view";
-import { rateText } from "./hint-style";
 import type { MoveEstimate, RecordDetail, ReviewAnalysis, VariationMove } from "./types";
 
-import { compareLines, practiceLine, type Line } from "./practice-lines";
-import { paintBowl, type Marker } from "./board-art";
+import { compareLines, lineError, practiceLine, type Line } from "./practice-lines";
+import { paintBowl } from "./board-art";
 import { kit } from "./kit";
 type Estimate = { move: VariationMove; estimate: MoveEstimate | null };
 type Replay = (grid: Int8Array, record: RecordDetail, n: number) => void;
@@ -35,6 +34,7 @@ export class Practice {
   private record: RecordDetail | null = null;
   private data: ReviewAnalysis | null = null;
   private picks: KeyMove[] = [];
+  private reportQuestions?: KeyMove[];
   private dialog: HTMLDialogElement | null = null;
   private cancel?: AbortController;
   private board?: GoBoard;
@@ -88,6 +88,7 @@ export class Practice {
   }
 
   close(): void {
+    this.reportQuestions = undefined;
     this.cancel?.abort();
     this.cancel = undefined;
     this.alignment?.disconnect();
@@ -137,7 +138,7 @@ export class Practice {
 
   private nextPick(): KeyMove | undefined {
     // 分析推进后精选清单可能变化，按题面手数向后找，不依赖旧下标。
-    return this.picks.find((q) => q.n > this.currentMove);
+    return (this.reportQuestions ?? this.picks).find((q) => q.n > this.currentMove);
   }
 
   private refreshNext(): void {
@@ -145,18 +146,41 @@ export class Practice {
     if (next) next.disabled = !this.nextPick();
   }
 
-  private open(item: KeyMove, data: ReviewAnalysis): void {
+  fromReport(item: KeyMove, data: ReviewAnalysis, questions: KeyMove[]): void {
+    if (this.record?.analysis !== data || !questions.includes(item)) return;
+    this.open(item, data, questions);
+  }
+
+  hasFirst(side: number, target?: number): boolean {
+    if (!this.record || !this.data?.fingerprint) return false;
+    return keyMoves(this.record, this.data, side, target != null).some(q => target == null || q.n === target);
+  }
+
+  startFirst(side: number, tentative: boolean, target?: number): boolean {
+    if (!this.record || !this.data?.fingerprint) return false;
+    const items = keyMoves(this.record, this.data, side, target != null);
+    const item = target == null ? items[0] : items.find(q => q.n === target);
+    if (!item) return false;
+    this.side = side;
+    this.all = false;
+    this.renderList();
+    this.open(item, this.data, target ? items : undefined, tentative);
+    return !!this.dialog;
+  }
+
+  private open(item: KeyMove, data: ReviewAnalysis, questions?: KeyMove[], tentative = false): void {
     if (!isScreen("review") || !this.quick.isConnected || !data.model || !data.visits || !data.backend)
       return;
     const record = this.record!;
     this.close();
+    this.reportQuestions = questions;
     this.beforeOpen();
     this.currentMove = item.n;
     const dialog = document.createElement("dialog");
     this.dialog = dialog;
     dialog.className = "practice-dialog";
     dialog.setAttribute("aria-labelledby", "practice-title");
-    renderView(h(PracticeDialog, { size: record.size, title: label(item), n: item.n }), dialog);
+    renderView(h(PracticeDialog, { size: record.size, title: tentative ? t("first.tentative", { label: label(item) }) : label(item), n: item.n }), dialog);
     collapseScale();
     document.body.append(dialog);
     const el = (id: string) => dialog.querySelector<HTMLElement>("#practice-" + id)!;
@@ -166,6 +190,7 @@ export class Practice {
       this.close();
       this.finish(item.n);
     };
+    let stepBy: ((amount: number) => void) | undefined;
     const leavePair = () => {
       this.cancel?.abort();
       this.cancel = undefined;
@@ -177,6 +202,7 @@ export class Practice {
       (event) => {
         event.preventDefault();
         if (dialog.classList.contains("comparing")) leavePair();
+        else if (dialog.classList.contains("showing-line")) restoreCompare();
         else exit();
       },
       viewEvents(dialog),
@@ -185,10 +211,20 @@ export class Practice {
       "keydown",
       (event) => {
         event.stopPropagation();
+        // 连续请求关闭时原生 cancel 可能不可取消，在按键阶段处理内层退出。
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          if (event.repeat) return;
+          if (dialog.classList.contains("comparing")) leavePair();
+          else if (dialog.classList.contains("showing-line")) restoreCompare();
+          else exit();
+          return;
+        }
         if (dialog.classList.contains("comparing") || !dialog.classList.contains("showing-line")) return;
+        if (event.target instanceof HTMLInputElement) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
-          el(event.key === "ArrowLeft" ? "prev" : "forward").click();
+          stepBy?.(event.key === "ArrowLeft" ? -1 : 1);
         }
       },
       viewEvents(dialog),
@@ -241,7 +277,7 @@ export class Practice {
       visits: data.visits,
       basis: { point: best.point, before: pair(item.before), best: pair(best), after: pair(item.after) },
     };
-    const coord = (p: number | null) => (p === null ? t("rv.pass_move") : coordName(p, record.size));
+    const coord = (p: number | null) => pointLabel(p, record.size);
     const start = () => {
       this.cancel?.abort();
       this.cancel = new AbortController();
@@ -256,6 +292,7 @@ export class Practice {
       try {
         const value = await command("/api/review/practice", { ...request, point }, signal);
         if (signal.aborted) return;
+        if (value.move.point !== point || value.move.color !== item.color) throw new Error(t("practice.unavailable"));
         compare(value);
       } catch (e) {
         if (!signal.aborted) note.textContent = errText(e);
@@ -267,16 +304,18 @@ export class Practice {
       this.cancel?.abort();
       this.cancel = undefined;
       dialog.classList.remove("showing-line");
+      stepBy = undefined;
       el("steps").hidden = true;
       note.textContent = "";
       board.setVariation(null);
       dialog.querySelectorAll("[data-line]").forEach((b) => b.setAttribute("aria-pressed", "false"));
     };
-    const showLine = async (line: Line) => {
+    const showLine = async (line: Line | "mine", mine?: number | null) => {
       if (dialog.querySelector(`[data-line="${line}"][aria-pressed="true"]`)) return restoreCompare();
       const signal = start();
       const steps = el("steps");
-      const mark = t(line === "played" ? "played.mark" : "practice.topmark");
+      stepBy = undefined;
+      const mark = t(line === "mine" ? "practice.mymark" : line === "played" ? "played.mark" : "practice.topmark");
       note.textContent = t("practice.estimate");
       board.setVariation([], mark);
       dialog.classList.add("showing-line");
@@ -292,8 +331,18 @@ export class Practice {
         board.setVariation(moves.slice(0, index), mark);
         el("step").textContent =
           t("practice.line", { i: index - 1, n: moves.length - 1 }) + " · " + coord(moves[index - 1].point);
-        (el("prev") as HTMLButtonElement).disabled = index <= 1;
-        (el("forward") as HTMLButtonElement).disabled = index >= moves.length;
+        const prev = el("prev") as HTMLButtonElement;
+        const forward = el("forward") as HTMLButtonElement;
+        const focused = document.activeElement;
+        prev.disabled = index <= 1;
+        forward.disabled = index >= moves.length;
+        if (focused === prev && prev.disabled) forward.focus({ preventScroll:true });
+        if (focused === forward && forward.disabled) prev.focus({ preventScroll:true });
+      };
+      stepBy = (amount) => {
+        if (index + amount < 1 || index + amount > moves.length) return;
+        index += amount;
+        display();
       };
       el("prev").addEventListener(
         "click",
@@ -316,7 +365,7 @@ export class Practice {
         viewEvents(steps),
       );
       try {
-        for await (const chunk of practiceLine(request, item, line, signal)) {
+        for await (const chunk of practiceLine(request, item, line, signal, mine)) {
           if (signal.aborted) return;
           moves = chunk.moves;
           display();
@@ -325,76 +374,46 @@ export class Practice {
       } catch (e) {
         if (!signal.aborted) {
           if (!moves.length) restoreCompare();
-          note.textContent = errText(e);
+          note.textContent = lineError(e);
         }
       }
     };
     const compare = (mine?: Estimate) => {
       board.clickableColor = null;
-      const marks = new Map<number, Marker>();
-      if (mine && mine.move.point !== null)
-        marks.set(mine.move.point, { label: t("practice.mymark"), kind: "mine" });
-      if (item.point !== null) marks.set(item.point, { label: t("played.mark"), kind: "played" });
-      if (best.point !== null) marks.set(best.point, { label: t("practice.topmark"), kind: "first" });
-      board.setComparison(marks);
+      const grade = mine?.estimate ? assessMove(item.before, mine.estimate, mine.move.point, item.color) : null;
+      const feedback: Feedback = {
+        size: record.size,
+        color: item.color,
+        before: item.before.winrate_black,
+        played: { point: item.point, estimate: item.after, loss: item.result.pointLoss },
+        best: { point: best.point, estimate: best },
+        mine: mine && {
+          point: mine.move.point, estimate: grade ? mine.estimate : null,
+          grade: grade?.grade, loss: grade?.pointLoss,
+        },
+      };
+      board.setComparison(feedbackMarks(feedback));
       dialog.classList.add("revealed");
       el("bowl").hidden = true;
-      renderView(
-        h(Impact, {
-          points: item.result.pointLoss.toFixed(1),
-          source: analysisSource(data.model, data.visits),
-        }),
-        el("outcome"),
-      );
-      const choice = mine?.estimate;
-      const grade = mine && choice ? assessMove(item.before, choice, mine.move.point, item.color) : null;
-      note.textContent = mine && !grade ? t("practice.unavailable") : "";
-      const result =
-        grade?.grade === "preferred"
-          ? t("practice.match")
-          : grade?.grade === "good"
-            ? t("practice.good")
-            : grade
-              ? t("practice.loss", { x: grade.pointLoss.toFixed(1) })
-              : "—";
+      const source = analysisSource(data.model, data.visits);
+      renderView(h(Impact, { feedback, source }), el("outcome"));
+      // 评分说明随题面保留，推演的等待和错误只占用临时消息区。
+      note.textContent = "";
       renderView(
         h(PracticeAnswer, {
+          beforeSpar: restoreCompare,
+          spar: mine ? { record, item, request: { ...request, point: mine.move.point }, first: mine.move } : undefined,
           collect: data.fingerprint ? () => command("/api/study/exercises", {
             ...request, point: item.point,
           }) : undefined,
-          before: rateText(item.before.winrate_black, item.color),
-          rows: [
-            {
-              name: t("practice.actual"),
-              point: coord(item.point),
-              delta: keyMoveChange(item),
-              loss: t("practice.loss", { x: item.result.pointLoss.toFixed(1) }),
-            },
-            ...(mine
-              ? [
-                  {
-                    name: t("practice.mine"),
-                    point: coord(mine.move.point),
-                    delta: keyMoveChange(item, choice ?? null),
-                    loss: result,
-                  },
-                ]
-              : []),
-            { name: t("practice.best"), point: coord(best.point), delta: keyMoveChange(item, best) },
-          ],
-          details: [
-            t("practice.actual") + " " + rateText(item.after.winrate_black, item.color),
-            choice?.winrate_black != null
-              ? t("practice.mine") + " " + rateText(choice.winrate_black, item.color)
-              : "",
-            t("practice.best") + " " + rateText(best.winrate_black!, item.color),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          source: analysisSource(data.model, data.visits),
+          feedback, source,
         }),
         body,
       );
+      dialog.scrollTop = 0;
+      // 揭晓会替换发起操作的按钮，将焦点留在当前题目，避免键盘从页面开头重新寻找。
+      el("title").focus({ preventScroll: true });
+
       el("plain").addEventListener("click", restoreCompare, viewEvents(body));
       el("pair").addEventListener(
         "click",
@@ -404,17 +423,18 @@ export class Practice {
         },
         viewEvents(body),
       );
-      el("reset").addEventListener("click", () => this.open(item, data), viewEvents(body));
+      el("reset").addEventListener("click", () => this.open(item, data, questions, tentative), viewEvents(body));
       el("next").addEventListener(
         "click",
         () => {
           const q = this.nextPick();
-          if (q && this.data) this.open(q, this.data);
+          if (q && this.data) this.open(q, questions ? data : this.data, questions,
+            !questions && this.data.positions.length < record.moves.length + 1);
         },
         viewEvents(body),
       );
       for (const btn of dialog.querySelectorAll<HTMLButtonElement>("[data-line]")) {
-        btn.addEventListener("click", () => void showLine(btn.dataset.line as Line), viewEvents(body));
+        btn.addEventListener("click", () => void showLine(btn.dataset.line as Line | "mine", mine?.move.point), viewEvents(body));
       }
       this.refreshNext();
     };
