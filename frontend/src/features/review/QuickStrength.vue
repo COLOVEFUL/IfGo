@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, shallowRef, onBeforeUnmount } from "vue";
+import { rank,rankRange,validBand } from "./rank";
 import { api } from "../../api";
 import type { RecordDetail } from "../../types";
 import type { components } from "../../generated/api";
@@ -39,8 +40,9 @@ function toggle(e:Event) {
       <div class="quick-sides">
         <p v-for="s in data.sides" :key="s.color">
           {{ t(s.color===1?"stone.black":"stone.white") }} ·
-          <template v-if="s.status==='ok'">
-            <strong>{{ s.low }} – {{ s.high }}</strong> · {{ t("fox.sample",{n:s.moves}) }}
+          <template v-if="s.status==='ok' && validBand(s.rating)">
+            <strong>{{ rank(s.rating.center) }}</strong> · {{ t("fox.sample",{n:s.moves}) }}
+            <br>{{t("strength.band",{range:rankRange(s.rating)})}}
           </template>
           <span v-else>{{ t(s.status==="ai"?"fox.ai":s.status==="short"?"fox.short":"fox.unsupported") }}</span>
         </p>

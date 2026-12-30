@@ -71,7 +71,7 @@ export function compareRecent(choices: Selection[], limit=10) {
     if (seen.has(id)) { reject("duplicate"); continue; }
     seen.add(id);
     const a = r.analysis!;
-    const group = JSON.stringify([opening, c.rule, c.main, c.overtime, opponent, mode,
+    const group = JSON.stringify([opening, c.origin ?? "", c.rule, c.main, c.overtime, opponent, mode,
       opponent === "ai" ? rank.trim() : "", a.fingerprint, a.backend, a.model, a.visits]);
     const rows = groups.get(group) ?? [];
     rows.push({ record: r, side, opponent, mode, rank, ...values });

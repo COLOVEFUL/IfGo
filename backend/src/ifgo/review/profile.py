@@ -10,9 +10,10 @@ from typing import TYPE_CHECKING
 
 from ifgo.analysis_queue import EngineError
 from ifgo.records.source import human_side
+from ifgo.review.profile_fit import INTERCEPT, RADIUS, WEIGHTS
 from ifgo.review.scale import (
     MINIMUM,
-    RANKS,
+    PROFILES,
     SAMPLES,
     SMALL_GROUPS,
     STANDARD_GROUPS,
@@ -24,8 +25,6 @@ from ifgo.rules import BLACK, WHITE
 if TYPE_CHECKING:
     from ifgo.sgf import SgfGame
 
-# 均分一票给任意数量的并列档时都可以用整数，累计到分位点不受加法顺序影响。
-_VOTE = math.lcm(*range(1, len(RANKS) + 1))
 _TOLERANCE = TIE + 1e-12
 
 
@@ -113,25 +112,15 @@ def _means(rows) -> tuple[float, ...]:
     return tuple(fmean(column) for column in zip(*rows, strict=True))
 
 
-def _leaders(scores: tuple[float, ...]) -> list[int]:
-    peak = max(scores)
-    return [i for i, score in enumerate(scores) if peak - score <= _TOLERANCE]
+def _score(rows) -> float:
+    raw = INTERCEPT + math.fsum(x * w for x, w in zip(_means(rows), WEIGHTS, strict=True))
+    return min(13.0, max(0.0, raw))
 
 
-def _endpoint(votes: list[int], order: range, tail: int) -> int:
-    threshold = sum(votes) * tail
-    total = 0
-    for i in order:
-        total += votes[i]
-        if 100 * total >= threshold:
-            return i
-    raise AssertionError
-
-
-def estimate(rows: list[tuple[float, ...]]) -> list[str]:
-    """以全样本和分块重采样的两端给出参考范围，不将票数解释为定级概率。"""
+def estimate(rows: list[tuple[float, ...]]) -> dict[str, float] | None:
+    """按实战标签校准。分块波动只能扩大历史误差带，不将其解释为个人置信度。"""
     if not MINIMUM <= len(rows) <= SAMPLES or any(
-        len(row) != len(RANKS) or not all(map(math.isfinite, row)) for row in rows
+        len(row) != len(PROFILES) or not all(map(math.isfinite, row)) for row in rows
     ):
         raise EngineError(code="engine.human_policy_missing")
     small = len(rows) < 24
@@ -139,22 +128,18 @@ def estimate(rows: list[tuple[float, ...]]) -> list[str]:
     tail = 10 if small else TAIL_PERCENT
     blocks = [rows[i * len(rows) // count : (i + 1) * len(rows) // count] for i in range(count)]
     if sum(max(b) - min(b) > _TOLERANCE for b in map(_means, blocks)) < (3 if small else 2):
-        return []
+        return None
 
-    # 枚举所有有序组合。按实际组长逐行复算，无需额外引擎查询或随机数。
-    votes = [0] * len(RANKS)
-    for sample in product(blocks, repeat=len(blocks)):
-        leaders = _leaders(_means([row for group in sample for row in group]))
-        for i in leaders:
-            votes[i] += _VOTE // len(leaders)
-
-    # 全样本近似并列档始终纳入，避免遗漏只在完整棋局上突出的档位。
-    full = _leaders(_means(rows))
-    lo = min(full[0], _endpoint(votes, range(len(RANKS)), tail))
-    hi = max(full[-1], _endpoint(votes, range(len(RANKS) - 1, -1, -1), tail))
-    if lo == 0 and hi == len(RANKS) - 1:
-        return []
-    return [RANKS[lo]] if lo == hi else [RANKS[lo], RANKS[hi]]
+    center = _score(rows)
+    samples = sorted(
+        _score([row for block in pick for row in block]) for pick in product(blocks, repeat=count)
+    )
+    index = math.ceil(len(samples) * tail / 100) - 1
+    return {
+        "low": max(0.0, min(center - RADIUS, samples[index])),
+        "center": center,
+        "high": min(13.0, max(center + RADIUS, samples[-1 - index])),
+    }
 
 
 def selections(game: SgfGame, file: str, data: dict) -> tuple[Selection, ...]:

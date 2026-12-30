@@ -106,12 +106,12 @@ on your own machine, no account, no network required after setup.
   the mover's win rate before and after play. Losses use the top pick when available. Scoring shows
   board area, komi and the winning margin in points.
 - **Strength (experimental)** — Open **Strength** beside the players or the review tabs.
-  After full analysis, compare top picks, average loss and mistakes for each color. Retry a move
-  or jump to it. For 19×19 records longer than 60 moves, pick a 60-move section to narrow both
+  After full analysis, compare top picks, near-best moves, blunders and mean losses in points and win probability. Near-best moves lose less than 0.5 points and 1 percentage point. Close positions start at 20–80%. Adjusted losses use the position and available best-move priors. Retry a move
+  or jump to it. For 19×19 records longer than 60 moves, pick a 60-move section or approximate phase (1–60, 61–150, 151 onward) to narrow both
   columns and retry suggestions. Passes keep their move numbers. Counts exclude passes and
   placements without complete first-choice estimates. Changing sections leaves the full-game profile unchanged.
   With the optional Human style model, choose **Estimate both sides**, **Only Black** or **Only White**.
-  Review compares 20K, 15K, 10K, 5K, 1K and each dan from 1D through 9D. It issues 224–448 queries per
+  Review uses 5K, 3D and 9D move probabilities calibrated on 112 historical Fox games. It issues 48–96 queries per
   eligible side. You can add the other side later without redoing the first one.
   Estimates require an empty 19×19 board, Black first, no handicap, 6.5 or 7.5 komi and at least
   16 eligible moves per side between moves 11 and 170. Prefer 5–95% pre-move Black win rates. Only when 12–15 qualify, top up to 16 with moves at 2–98% and an absolute lead of at most 10 points. Use all 16–31, or sample 32 evenly.
@@ -119,11 +119,12 @@ on your own machine, no account, no network required after setup.
   You can keep AI hints on during estimation. Known AI opponents receive no estimate.
   IfGo averages all 8 board symmetries and checks three groups for 16–23 moves or four for 24–32.
   Each group of a limited sample must distinguish profiles. The completed report shows Black’s and White’s
-  profiles or ranges side by side.
+  estimates and ranges with one decimal. 1.0K +0.3 means 30% of the way from 1 kyu to 1 dan.
+  The scale stops at 5.0K and 9.0D. Historical error averaged 1.70 ranks on fixed samples.
+  In-app sampling differs. Actual errors may span several ranks.
   Variation across groups can widen the range. **Inconclusive** means the calculation
   finished but the moves did not distinguish profiles well enough. Results describe
-  this game only and cannot establish a server or tournament rank. Processing may take
-  several minutes or over 10 minutes on CPU. Closing the report keeps it running.
+  this game only and cannot establish a server or tournament rank. Processing time depends on the hardware. Closing the report keeps it running.
   The Strength button shows progress and completion. Confirming cancellation stops the current
   job for all tabs. An earlier completed side survives cancellation of the other side.
   A restart restores only completed estimates that still match their inputs.
@@ -148,7 +149,7 @@ on your own machine, no account, no network required after setup.
 - **Move explanations and sharing** become available after answering. Inspect estimates, contact and captures by step. Review or practice can export a local PNG. Questions and lines are optional. The position may remain identifiable.
 - **Strength report → Quick estimate** gives a historical Fox reference from the first 120 moves of an even 19×19 game. It runs locally without engine analysis. The updated historical calibration uses local patterns and reply distances. On the same 2,391 held-out games the mean absolute prediction error fell from 2.40 to 1.71 ranks. The median range still spans six ranks. See [validation](docs/engineering/fox-reference.md).
 - **Reusable estimates and game context** · Completed Human SL results survive restart. They require the same record, analysis, weights and sampling settings, and can be cleared in local data. New local records mark teaching and displayed recommendations. Recent games suggests a category you can correct. Teaching takes priority over hints. Imported records receive no trusted local tags.
-- **Growth history** · Save eligible selections after comparing recent games. Follow mean loss over time within each group. Your percentile compares unrounded losses against 5–20 earlier games, excluding same-day games and counting only strict wins. With five eligible games and a recurring issue in two or more, inspect the evidence or practice up to ten recent mistakes without changing your study schedule. Clearing history keeps game files. Backups include references, not analysis caches. After restoring, analyze and add changed games again.
+- **Growth history** · Save eligible selections after comparing recent games. Follow mean loss by conditions and record source. For 19×19, switch between completed three-profile estimates and quick estimates. See the median and middle 50% for the last 5 and 15 games, plus individual evidence. Ten consecutive estimates allow comparison of two five-game windows unless they overlap in date. Fill missing estimates in the original review. Your percentile compares unrounded losses against 5–20 earlier games, excluding same-day games and counting only strict wins. With five eligible games and a recurring issue in two or more, inspect the evidence or practice up to ten recent mistakes without changing your study schedule. Clearing history keeps game files. Backups include references, not analysis caches. After restoring, analyze and add changed games again.
 - **Human alternatives** · After revealing a move from a fully analyzed game, compare a reference Human SL profile with one two steps higher, capped at 9D. Locate a legal alternative on the board and check its gain or loss against the actual move at the original analysis budget.
 - **Try again** in place on an independent board before the move. Play, pass or reveal the comparison.
   The markers show the played move, your choice and the top pick. Choose **Compare lines**

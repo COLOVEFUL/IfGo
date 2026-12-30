@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from playwright.sync_api import expect, sync_playwright
 from strength_browser import strength_report
 from v02_browser import filters, fox_fast
-from growth_browser import history as growth_history, receipt
+from growth_browser import history as growth_history, receipt, ranks as growth_ranks
 from feedback_browser import collection_updates, move_feedback, score_after_due, study_clock, study_schedule
 
 FRONTEND = Path(__file__).resolve().parents[1]
@@ -1788,7 +1788,11 @@ def study_library(ctx, url, folder):
     p.evaluate('''async()=>{const {engine}=await (await fetch('/api/state')).json();
       window.ifgoSocket.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({type:"engine_restarted",engine})}));}''')
     expect(p.locator(".human-play [role=alert]")).to_contain_text("已失效")
+    expect(p.locator("#human-base option")).to_have_count(13)
+    expect(p.locator("#human-base option").last).to_have_attribute("value","8d")
     p.select_option("#human-base","8d")
+    expect(p.locator("#human-base")).to_have_value("8d")
+    expect(p.locator("#human-query")).to_contain_text("9D")
     expect(p.locator("#human-pick")).to_have_count(0)
     p.click("#study-collect")
     expect(p.locator("#study-collect")).to_have_text("已收藏 · 棋桌 → 错题复练")
@@ -3507,12 +3511,17 @@ def main():
                 ctx.on(
                     "page", lambda page: page.on("pageerror", lambda err: errors.append(str(err)))
                 )
+                if "--levels" in sys.argv:
+                    growth_ranks(ctx,url,folder,practice_cache)
+                    assert not errors, errors
+                    return
                 if "--notebook" in sys.argv:
                     filters(ctx,url,folder)
                     fox_fast(ctx,url,folder)
                     receipt(ctx,url)
                     notebook_game(ctx, url, folder)
                     growth_history(ctx,url,folder,practice_cache)
+                    growth_ranks(ctx,url,folder,practice_cache)
                     assert not errors, errors
                     return
                 brand_and_upgrade(browser, url)
@@ -3575,6 +3584,6 @@ def main():
 
 if __name__ == "__main__":
     # 笔记用例会占用一个试下位，使用单独服务和数据根，不影响轮换初始状态。
-    if "--notebook" not in sys.argv:
+    if "--notebook" not in sys.argv and "--levels" not in sys.argv:
         subprocess.run([sys.executable, "-B", __file__, "--notebook"], check=True)
     main()

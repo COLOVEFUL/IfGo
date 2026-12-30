@@ -24,10 +24,11 @@ from ifgo.records.source import (
 )
 from ifgo.review import strength_cache
 from ifgo.review.profile import estimate, log_probability, schedule, selections
+from ifgo.review.profile_fit import INTERCEPT, RADIUS, WEIGHTS
 from ifgo.review.scale import (
     COLORS,
     MINIMUM,
-    RANKS,
+    PROFILES,
     SAMPLES,
     SCALE,
     SMALL_GROUPS,
@@ -109,7 +110,7 @@ def initial(source: Source, engine) -> dict:
             status = "unavailable"
             reason = err_detail(error)
         elif pick.numbers:
-            total += len(pick.numbers) * len(RANKS)
+            total += len(pick.numbers) * len(PROFILES)
         else:
             reason = err_detail(f"strength.{status}", {"n": pick.eligible})
         sides.append(
@@ -120,15 +121,28 @@ def initial(source: Source, engine) -> dict:
                 "status": status,
                 "reason": reason,
                 "sampled": 0,
-                "ranks": [],
+                "rating": None,
             }
         )
-    basis = None
+    basis = model_key = None
     if total:
+        # 跨棋谱只比较同一引擎、人类权重、校准系数和标尺。单谱另核对完整依据。
+        model_key = hashlib.sha256(
+            json.dumps(
+                [
+                    SCALE,
+                    PROFILES,
+                    INTERCEPT,
+                    WEIGHTS,
+                    RADIUS,
+                    engine.fingerprint,
+                    engine.human_fingerprint,
+                ]
+            ).encode()
+        ).hexdigest()
         game = source.game
         inputs = [
-            SCALE,
-            RANKS,
+            model_key,
             (MINIMUM, SAMPLES, SMALL_GROUPS, STANDARD_GROUPS, SYMMETRIES, TIE, TAIL_PERCENT),
             source.file,
             source.version,
@@ -149,6 +163,7 @@ def initial(source: Source, engine) -> dict:
         "analysis_revision": source.revision,
         "basis": basis,
         "scale": SCALE,
+        "model_key": model_key,
         "state": "idle" if total else "blocked",
         "seq": 0,
         "completed": 0,
@@ -195,15 +210,15 @@ class Job:
         sides = []
         for side in self.snapshot["sides"]:
             if side["status"] == "pending":
-                status, ranks = "ready", []
+                status, rating = "ready", None
                 if results:
-                    ranks = results[side["color"]]
-                    status = "estimated" if ranks else "indistinct"
+                    rating = results[side["color"]]
+                    status = "estimated" if rating else "indistinct"
                 sides.append(
                     {
                         **side,
                         "status": status,
-                        "ranks": ranks,
+                        "rating": rating,
                         "sampled": min(SAMPLES, side["eligible"]) if results else 0,
                     }
                 )
@@ -416,7 +431,8 @@ class StrengthJobs:
                 seq=1,
                 sides=sides,
                 scope=scope_for(missing),
-                total=sum(len(p.numbers) for p in source.picks if p.color in missing) * len(RANKS),
+                total=sum(len(p.numbers) for p in source.picks if p.color in missing)
+                * len(PROFILES),
             ),
             stamp,
         )
@@ -471,7 +487,7 @@ class StrengthJobs:
         last_sent = start
         for color, n in schedule(picks):
             row = []
-            for rank in RANKS:
+            for rank in PROFILES:
                 self._guard(job, engine)
                 begin = time.monotonic()
                 row.append(await query(engine, source.game, n, rank))
@@ -483,7 +499,7 @@ class StrengthJobs:
                 if done >= 30 and now - start >= 3:
                     eta = round((job.snapshot["total"] - done) * fmean(times))
                 sides = job.snapshot["sides"]
-                if len(row) == len(RANKS):
+                if len(row) == len(PROFILES):
                     sides = [
                         dict(s, sampled=s["sampled"] + 1) if s["color"] == color else s
                         for s in sides

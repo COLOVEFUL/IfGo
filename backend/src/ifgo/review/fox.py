@@ -6,7 +6,7 @@ from ifgo.review.fox_pattern import WINDOW
 from ifgo.review.fox_shapes import design, interval, score
 from ifgo.review.fox_table import INTERVALS, OFFSET, WEIGHTS
 from ifgo.rules import BLACK, WHITE
-from ifgo.wire.review import FoxReference, FoxSide
+from ifgo.wire.review import FoxReference, FoxSide, StrengthBand
 
 LABELS = ("5K", "4K", "3K", "2K", "1K", *(f"{n}D" for n in range(1, 10)))
 
@@ -31,11 +31,16 @@ def evaluate(game, key):
             )
         else:
             row = design([p for _, p in opening], side)
-            lower, upper = interval(score(row, WEIGHTS, OFFSET), INTERVALS)
+            raw = score(row, WEIGHTS, OFFSET)
+            lower, upper = interval(raw, INTERVALS)
+            center = min(13.0, max(0.0, raw))
             results.append(
                 FoxSide(
                     color=side,
                     status="ok",
+                    rating=StrengthBand(
+                        low=min(lower, center), center=center, high=max(upper, center)
+                    ),
                     low=LABELS[lower],
                     high=LABELS[upper],
                     moves=WINDOW // 2,

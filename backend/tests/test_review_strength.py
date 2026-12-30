@@ -16,12 +16,13 @@ from ifgo import backup, main, settings, storage_usage
 from ifgo.analysis_queue import EngineError
 from ifgo.errors import OperationError
 from ifgo.records.growth import transact
+from ifgo.review import strength_cache
 from ifgo.review.fox import evaluate
 from ifgo.review.fox_shapes import design, interval, score
 from ifgo.review.fox_table import INTERVALS, OFFSET, WEIGHTS
 from ifgo.review.jobs import ReviewReq
 from ifgo.review.profile import estimate, log_probability, schedule, select, selections
-from ifgo.review.scale import RANKS, SCALE
+from ifgo.review.scale import PROFILES, RANKS, SCALE
 from ifgo.rules import BLACK, WHITE
 from ifgo.sgf import SgfGame, parse_sgf
 from ifgo.wire.events import ws_event
@@ -96,68 +97,43 @@ def test_import_identity_and_no_label_leakage(marker):
     )
 
 
-@pytest.mark.parametrize(
-    ("p", "expected"),
-    [
-        (0.198, ["1k", "1d"]),
-        (0.18, ["1k"]),
-        (0.2 * math.exp(-0.02), ["1k", "1d"]),
-        (0.2 * math.exp(-0.02001), ["1k"]),
-    ],
-)
-def test_near_ties(p, expected):
-    row = [0.10] * len(RANKS)
-    row[4:6] = [0.2, p]
-    assert estimate([tuple(map(math.log, row))] * 32) == expected
+def test_calibration_is_continuous_with_signal_gate_and_residual_floor():
+    assert PROFILES == ("5k", "3d", "9d")
+    assert estimate([(-2.0, -2.0, -1.98)] * 32) is None
+    assert estimate([(-2.0, -2.0, -1.979)] * 32)
+    low = tuple(map(math.log, (0.2, 0.1, 0.1)))
+    high = tuple(map(math.log, (0.1, 0.2, 0.1)))
+    assert estimate([low] * 32) == pytest.approx(
+        {"low": 0, "center": 1.14757674, "high": 3.96266907}
+    )
+    assert estimate([high] * 32)["center"] == 13
+    a = estimate([low] * 16 + [high] * 16)
+    b = estimate([low, high] * 16)
+    assert a["center"] == pytest.approx(b["center"])
+    assert a["low"] < b["low"]
+    assert a["high"] > b["high"]
+    assert estimate([low] * 16 + [high] * 16) == a
+    assert estimate([low] * 8 + [(-2.0,) * 3] * 24) is None
 
 
-def test_scattered_and_endpoints():
-    rows = [
-        (0.0,) * 4 + (math.log(4), 0.0, 0.0, math.log(4.2 if i < 24 else 2)) + (0.0,) * 6
-        for i in range(32)
-    ]
-    assert estimate(rows) == ["1k", "3d"]
-    assert estimate([(1.0,) * len(RANKS)] * 32) == []
-    assert estimate([(1.0,) + (0.0,) * (len(RANKS) - 1)] * 32) == ["20k"]
-    assert estimate([(0.0,) * (len(RANKS) - 1) + (1.0,)] * 32) == ["9d"]
-    assert log_probability([0.0] * 361 + [1.0], 0) == math.log(1e-6)
-
-
-def block_rows(*peaks):
-    return [
-        tuple(0.0 if i in group else -1.0 for i in range(len(RANKS)))
-        for group in peaks
-        for _ in range(8)
-    ]
-
-
-def test_width_and_low_information():
-    assert estimate(block_rows(*[(3, 5)] * 4)) == ["5k", "1d"]
-    assert estimate(block_rows(*[(3, 4, 5)] * 4)) == ["5k", "1d"]
-    assert estimate(block_rows(*[(0, 13)] * 4)) == []
-    assert estimate(block_rows((5,), (), (), ())) == []
-    assert estimate(block_rows((0,), (1,), (0,), (1,))) == ["20k", "15k"]
-    assert estimate(block_rows((11,), (13,), (11,), (13,))) == ["7d", "9d"]
-
-
-def test_disagreement_and_tied_votes():
-    # 只有一段支持 7D。它独胜 13 次，平分 54 次，合计 40 票，刚过 15%。
-    rows = block_rows((4,), (4,), (4,), (11,))
-    assert estimate(rows) == ["1k", "7d"]
-    assert estimate(rows[::-1]) == ["1k", "7d"]
-    # 降低最后一段的分差，7D 只赢 13 次，少数组合无法单独拉宽两端。
-    rows[24:] = [tuple(x * 0.75 for x in row) for row in rows[24:]]
-    assert estimate(rows) == ["1k"]
-    assert estimate(block_rows((3,), (3,), (7,), (7,))) == ["5k", "3d"]
+def test_three_columns_match_anonymous_calibration_example():
+    # 第一个样本的均值与还原到原始量纲的岭回归结果。
+    means = (-1.579895734, -1.309682069, -1.486986059)
+    center = estimate([means] * 32)["center"]
+    assert center == pytest.approx(
+        6.3866748124 - 9.4671515712 * means[0] + 8.1960562509 * means[1] + 0.6965101079 * means[2]
+    )
+    assert 0 < center < 13
+    assert estimate([(-1.58, -1.30968, -1.48698)] * 32)["center"] != center
 
 
 @pytest.mark.parametrize(
     "rows",
     [
-        [(0.0,) * len(RANKS)] * 15,
-        [(0.0,) * len(RANKS)] * 33,
-        [(0.0,) * (len(RANKS) - 1)] * 32,
-        [(math.nan,) * len(RANKS)] * 32,
+        [(0.0,) * len(PROFILES)] * 15,
+        [(0.0,) * len(PROFILES)] * 33,
+        [(0.0,) * (len(PROFILES) - 1)] * 32,
+        [(math.nan,) * len(PROFILES)] * 32,
     ],
 )
 def test_invalid_scores(rows):
@@ -165,61 +141,78 @@ def test_invalid_scores(rows):
         estimate(rows)
 
 
-def test_published_trial(monkeypatch):
+def test_reject_legacy_trial():
     data = json.loads(
         (Path(__file__).resolve().parents[2] / "docs/product/strength-review/trial.json").read_text(
             "utf-8"
         )
     )
     assert [rank for rank in RANKS if rank in data["档位"]] == data["档位"]
-    # 原始十档只供历史回归，线上十四档拒绝这些不完整的向量。
+    # 原始十档只供历史回归，新版只接纳三列特征。
     old = data["双方"][0]["分组平均对数概率"][0]
     with pytest.raises(EngineError):
         estimate([tuple(old)] * 32)
-    monkeypatch.setattr("ifgo.review.profile.RANKS", tuple(data["档位"]))
-    # 复用旧版公开的分组均值，独立核对新版聚合，保留原始实测的 v1 预期。
     assert data["算法"] == "human-profile-v1"
-    for side, expected in zip(data["双方"], [["5k", "1d"], ["1k", "1d"]], strict=True):
-        rows = [tuple(block) for block in side["分组平均对数概率"] for _ in range(8)]
-        assert estimate(rows) == expected
 
 
 def test_snapshot_range_validation():
     sides = [
-        {"color": 1, "eligible": 34, "sampled": 32, "status": "estimated", "ranks": ["5k", "1d"]},
-        {"color": 2, "eligible": 33, "sampled": 32, "status": "indistinct", "ranks": []},
+        {
+            "color": 1,
+            "eligible": 34,
+            "sampled": 32,
+            "status": "estimated",
+            "rating": {"low": 2, "center": 4.7, "high": 7},
+        },
+        {"color": 2, "eligible": 33, "sampled": 32, "status": "indistinct", "rating": None},
     ]
     snap = {
         "file": "test",
         "record_version": "r",
         "analysis_revision": "a",
         "basis": "b",
+        "model_key": "f" * 64,
         "job_id": "j",
         "seq": 1,
         "scale": SCALE,
         "scope": "both",
         "state": "done",
-        "completed": 896,
-        "total": 896,
+        "completed": 192,
+        "total": 192,
         "sides": sides,
         "error": None,
     }
     StrengthSnapshot.model_validate(snap)
-    for ranks in ([], ["1k", "1k"], ["1d", "1k"], ["20k", "9d"], ["unknown"]):
+    for ranks in (
+        None,
+        ["1k"],
+        {"low": 0, "center": -1, "high": 3},
+        {"low": 2, "center": 2, "high": 2},
+        {"low": 0, "center": 3, "high": 2},
+        {"low": 2, "center": 9, "high": 14},
+        {"low": 1, "center": math.nan, "high": 4},
+    ):
         with pytest.raises(ValidationError):
             StrengthSnapshot.model_validate(
-                {**snap, "sides": [{**sides[0], "ranks": ranks}, sides[1]]}
+                {**snap, "sides": [{**sides[0], "rating": ranks}, sides[1]]}
             )
     for patch in (
         {"state": "running"},
         {"scale": "human-profile-v1"},
         {"scale": "human-profile-v2"},
+        {"scale": "human-profile-v4"},
+        {"model_key": ""},
         {"scope": "white"},
-        {"total": 448, "completed": 448},
+        {"total": 96, "completed": 96},
     ):
         with pytest.raises(ValidationError):
             StrengthSnapshot.model_validate({**snap, **patch})
-    for patch in ({"sampled": 31}, {"eligible": 31}, {"ranks": ["1d"]}, {"status": "ready"}):
+    for patch in (
+        {"sampled": 31},
+        {"eligible": 31},
+        {"rating": {"low": 1, "center": 2, "high": 5}},
+        {"status": "ready"},
+    ):
         with pytest.raises(ValidationError):
             StrengthSnapshot.model_validate({**snap, "sides": [sides[0], {**sides[1], **patch}]})
 
@@ -337,7 +330,7 @@ async def request(
 async def check_inputs(host, engine, params):
     initial = await request(params)
     assert initial["state"] == "idle"
-    assert initial["total"] == 896
+    assert initial["total"] == 192
     host.engine.ensure_started.assert_not_awaited()
     engine.analyze.assert_not_awaited()
     await request({}, 422)
@@ -381,7 +374,7 @@ def test_strength_transport_and_full_run(session, tmp_path):
         assert moves[0] == (BLACK, None)
         player = kwargs["to_move"]
         calls.append((len(moves) + 1, kwargs["human_profile"]))
-        hot = kwargs["human_profile"] == ("rank_1d" if player == BLACK else "rank_9d")
+        hot = kwargs["human_profile"] == ("rank_5k" if player == BLACK else "rank_9d")
         point = 0 if len(moves) == 10 else len(moves)
         weights = [0.0] * 362
         weights[point] = 0.2 if hot else 0.1
@@ -398,17 +391,19 @@ def test_strength_transport_and_full_run(session, tmp_path):
         task = host.strength.active.task
         other = await request(dict(start, file="./a.sgf"), post=True)
         assert other["job_id"] == first["job_id"]
-        assert all(not s["ranks"] for s in first["sides"])
+        assert all(not s["rating"] for s in first["sides"])
         await task
         done = await request(params)
         assert done["state"] == "done", done
-        assert done["scale"] == "human-profile-v4"
-        assert done["completed"] == 896
-        assert [s["ranks"] for s in done["sides"]] == [["1d"], ["9d"]]
+        assert done["scale"] == "human-profile-v5"
+        assert done["completed"] == 192
+        assert [s["rating"]["center"] for s in done["sides"]] == pytest.approx(
+            [1.14757674, 8.19249017]
+        )
         assert [s["sampled"] for s in done["sides"]] == [32, 32]
         assert (await request(start, post=True)) == done
-        assert len(calls) == 896
-        assert calls[:14] == [(11, "rank_" + r) for r in RANKS]
+        assert len(calls) == 192
+        assert calls[:3] == [(11, "rank_" + r) for r in PROFILES]
         assert host.game is None
         assert sorted(p.name for p in tmp_path.iterdir()) == [
             "a.analysis.json",
@@ -438,7 +433,7 @@ def test_busy_cancel_shared_retries_and_shutdown(session, tmp_path):
         second = corpus(tmp_path, "b", as_ai=True)
         idle = await request(second)
         assert idle["sides"][0]["status"] == "ai"
-        assert idle["total"] == 448
+        assert idle["total"] == 96
         start = dict(params, basis=(await request(params))["basis"], action="start")
         active = await request(start, post=True)
         await entered.wait()
@@ -517,7 +512,7 @@ def test_invalidated_strength(session, tmp_path, failure):
             assert engine.analyze.await_count == 1
         snap = host.strength.recent["a.sgf"]
         assert snap["state"] == "error"
-        assert not any(s["ranks"] for s in snap["sides"])
+        assert not any(s["rating"] for s in snap["sides"])
         if failure in ("queue", "wrong", "policy"):
             detail = await request(params)
             assert (
@@ -614,7 +609,7 @@ def test_same_side_move_does_not_spoil_other_player(session, tmp_path):
         assert moves[-1][0] != kwargs["to_move"]
         assert kwargs["to_move"] in (BLACK, WHITE)
         policy = [0.0] * 362
-        policy[len(moves)] = 0.5 if kwargs["human_profile"] == "rank_1d" else 0.125
+        policy[len(moves)] = 0.5 if kwargs["human_profile"] == "rank_5k" else 0.125
         policy[-1] = 0.999 - policy[len(moves)]
         return SimpleNamespace(to_move=kwargs["to_move"], human_policy=policy)
 
@@ -622,24 +617,20 @@ def test_same_side_move_does_not_spoil_other_player(session, tmp_path):
         engine.analyze.side_effect = answer
         idle = await request(params)
         assert [s["eligible"] for s in idle["sides"]] == [32, 31]
-        assert idle["total"] == 882
+        assert idle["total"] == 189
         await request(dict(params, action="start", basis=idle["basis"]), post=True)
         await host.strength.active.task
         result = await request(params)
         assert result["state"] == "done"
-        assert engine.analyze.await_count == 882
-        assert result["sides"][0]["ranks"] == ["1d"]
+        assert engine.analyze.await_count == 189
+        assert result["sides"][0]["rating"]["center"] == 0
         assert result["sides"][1]["status"] == "estimated"
 
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("dan", [2, 4, 6, 8])
-def test_dan_steps(dan):
+def test_alternative_still_has_every_dan_rank():
     assert ("20k", "15k", "10k", "5k", "1k", *(f"{i}d" for i in range(1, 10))) == RANKS
-    i = RANKS.index(f"{dan}d")
-    assert estimate(block_rows(*[(i,)] * 4)) == [f"{dan}d"]
-    assert estimate(block_rows(*[(i, i + 1)] * 4)) == [f"{dan}d", f"{dan + 1}d"]
 
 
 def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同一个隔离实例。
@@ -653,7 +644,7 @@ def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同�
         await paused.wait()
         weights = [0.0] * 362
         point = 0 if len(moves) == 10 else len(moves)
-        weights[point] = 0.3 if kwargs["human_profile"] == "rank_4d" else 0.05
+        weights[point] = 0.3 if kwargs["human_profile"] == "rank_3d" else 0.05
         weights[-1] = 1 - weights[point]
         return SimpleNamespace(to_move=color, human_policy=weights)
 
@@ -666,7 +657,7 @@ def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同�
         jobs = host.strength
         queued = await request(black, post=True)
         assert queued["scope"] == "black"
-        assert queued["total"] == 448
+        assert queued["total"] == 96
         assert (await request(black, post=True))["job_id"] == queued["job_id"]
         await request(white, 409, post=True)
         await request(base, 409, post=True)
@@ -674,8 +665,8 @@ def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同�
         paused.set()
         await task
         finished = await request(params)
-        assert calls == [1] * 448
-        assert finished["sides"][0]["ranks"] == ["4d"]
+        assert calls == [1] * 96
+        assert finished["sides"][0]["rating"]["center"] == 13
         assert finished["sides"][1]["status"] == "ready"
         assert (await request(black, post=True)) == finished
         await check_supplement(base, white, finished)
@@ -685,7 +676,7 @@ def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同�
         paused.clear()
         next_job = await request(base, post=True)
         assert next_job["scope"] == "white"
-        assert next_job["total"] == 448
+        assert next_job["total"] == 96
         assert next_job["sides"][0] == finished["sides"][0]
         assert (await request(white, post=True))["job_id"] == next_job["job_id"]
         cancel = dict(white, action="cancel", job_id=next_job["job_id"])
@@ -706,11 +697,11 @@ def test_side_jobs_and_events(session):  # noqa: PLR0915 共享任务贯穿同�
         paused.set()
         await task
         done = await request(params)
-        assert [s["ranks"] for s in done["sides"]] == [["4d"], ["4d"]]
-        assert done["total"] == done["completed"] == 448
+        assert [s["rating"]["center"] for s in done["sides"]] == [13, 13]
+        assert done["total"] == done["completed"] == 96
         assert done["scope"] == "white"
         assert await request(base, post=True) == done
-        assert calls[old:] == [2] * 448
+        assert calls[old:] == [2] * 96
         assert jobs.active is None
         await jobs.invalidate(params["file"])
         assert (await request(params))["state"] == "idle"
@@ -759,7 +750,7 @@ def test_limit_progress_and_invalidate_prior_side(session, monkeypatch):
         await gate.wait()
         weights = [0.0] * 362
         i = 0 if len(moves) == 10 else len(moves)
-        weights[i] = 0.3 if kwargs["human_profile"] == "rank_2d" else 0.1
+        weights[i] = 0.3 if kwargs["human_profile"] == "rank_9d" else 0.1
         weights[-1] = 1 - weights[i]
         return SimpleNamespace(to_move=kwargs["to_move"], human_policy=weights)
 
@@ -773,9 +764,9 @@ def test_limit_progress_and_invalidate_prior_side(session, monkeypatch):
             ws_event.validate_python(c.args[0], strict=True) for c in host.broadcast.await_args_list
         ]
         regular = [f for f in frames if f.state == "running"]
-        assert [f.completed for f in regular] == list(range(8, 449, 8))
+        assert [f.completed for f in regular] == list(range(8, 97, 8))
         assert [f.seq for f in frames] == list(range(1, len(frames) + 1))
-        assert (await request(params))["sides"][0]["ranks"] == ["2d"]
+        assert (await request(params))["sides"][0]["rating"]["center"] == pytest.approx(8.4749007)
         gate.clear()
         snap = await request(dict(start, scope="white"), post=True)
         engine.human_model.write_bytes(b"overwritten")
@@ -811,12 +802,12 @@ def test_sample_tiers(count, extra):
 
 
 def test_short_blocks_require_signal_in_every_group():
-    clear = (1.0,) + (0.0,) * (len(RANKS) - 1)
-    flat = (0.0,) * len(RANKS)
+    clear = (1.0,) + (0.0,) * (len(PROFILES) - 1)
+    flat = (0.0,) * len(PROFILES)
     for length in range(16, 33):
-        assert estimate([clear] * length) == ["20k"]
-    assert estimate([flat] * 5 + [clear] * 11) == []
-    assert estimate([flat] * 6 + [clear] * 18) == ["20k"]
+        assert estimate([clear] * length)["center"] == 0
+    assert estimate([flat] * 5 + [clear] * 11) is None
+    assert estimate([flat] * 6 + [clear] * 18)["center"] == 0
 
 
 def test_fox_historical_requires_full_window_and_skips_ai():
@@ -824,6 +815,7 @@ def test_fox_historical_requires_full_window_and_skips_ai():
     result = evaluate(game, "imported/a.sgf")
     assert [x.moves for x in result] == [60, 60]
     assert all(x.status == "ok" and x.high != x.low for x in result)
+    assert all(x.rating.low <= x.rating.center <= x.rating.high for x in result)
     game.handicap = 2
     assert evaluate(game, "a")[0].status == "unsupported"
     game.handicap = 0
@@ -841,7 +833,7 @@ async def check_disk(host, params, start, tmp_path, done, *, calls):
     assert restored["from_disk"]
     assert restored["sides"] == done["sides"]
     assert (await request(start, post=True)) == restored
-    assert len(calls) == 896
+    assert len(calls) == 192
     host.strength.recent.clear()
     cache = tmp_path / "a.strength.json"
     payload = cache.read_bytes()
@@ -925,7 +917,7 @@ def test_alternative_policy_and_separate_estimate(session, tmp_path):
             assert options["to_move"] == BLACK
             policy = [0.0] * 362
             policy[0], policy[1], policy[2] = (
-                (0.01, 0.01, 0.01) if profile == "rank_5k" else (0.2, 0.4, 0.3)
+                (0.01, 0.01, 0.01) if profile in {"rank_5k", "rank_8d"} else (0.2, 0.4, 0.3)
             )
             policy[-1] = 1 - sum(policy)
             return SimpleNamespace(to_move=BLACK, human_policy=policy)
@@ -942,6 +934,9 @@ def test_alternative_policy_and_separate_estimate(session, tmp_path):
         assert item["move"]["point"] == 0
         assert item["higher_rate"] == 0.2
         assert item["estimate"]["score_lead_black"] == -2
+        edge = await request(base | {"reference": "8d"}, post=True, path=path)
+        assert edge["higher"] == "9d"
+        assert edge["candidate"]["move"]["point"] == 0
         await request(base | {"reference": "9d"}, 409, post=True, path=path)
         await request(base | {"point": 1}, 409, post=True, path=path)
         await request(base | {"analysis_revision": "wrong"}, 409, post=True, path=path)
@@ -1013,3 +1008,52 @@ def test_growth_serializes_simultaneous_writes(session):
         )
 
     asyncio.run(race())
+
+
+def test_legacy_strength_cache_only_for_cleanup_or_valid_replacement(tmp_path):
+    record = tmp_path / "source.sgf"
+    cache = record.with_suffix(".strength.json")
+    snap = {
+        "file": record.name,
+        "record_version": "v",
+        "analysis_revision": "a",
+        "basis": "b",
+        "job_id": "id",
+        "state": "done",
+        "scope": "black",
+        "seq": 2,
+        "error": None,
+        "scale": "human-profile-v4",
+        "completed": 448,
+        "total": 448,
+        "sides": [
+            {
+                "color": 1,
+                "status": "estimated",
+                "sampled": 32,
+                "eligible": 32,
+                "ranks": ["1k", "1d"],
+            },
+            {"color": 2, "status": "ready", "sampled": 0, "eligible": 32, "ranks": []},
+        ],
+    }
+    assert strength_cache.publish(record, snap)
+    assert storage_usage.inspect_space(tmp_path).strength.removable == 1
+    new = dict(
+        snap,
+        scale=SCALE,
+        model_key="c" * 64,
+        completed=96,
+        total=96,
+        sides=[{k: v for k, v in s.items() if k != "ranks"} for s in snap["sides"]],
+    )
+    new["sides"][0]["rating"] = {"low": 1.5, "center": 4.5, "high": 7.5}
+    new["sides"][1]["rating"] = None
+    base = dict(new, sides=[dict(s, status="ready", rating=None, sampled=0) for s in new["sides"]])
+    assert strength_cache.restore(record, base) is None
+    assert strength_cache.publish(record, new)
+    assert strength_cache.restore(record, base)["sides"][0]["rating"] == new["sides"][0]["rating"]
+    assert strength_cache.restore(record, dict(base, model_key="f" * 64)) is None
+    cache.write_bytes(b"unknown")
+    assert not strength_cache.publish(record, new)
+    assert cache.read_bytes() == b"unknown"

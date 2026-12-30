@@ -3,6 +3,7 @@ import { api, ApiError, command, onWs, stateSynchronized } from "../../api";
 import { errText, t } from "../../i18n";
 import type { RecordDetail, ReviewSnapshot, StrengthSnapshot, WsEvent } from "../../types";
 import { verified } from "./performance";
+import { profiles, validBand } from "./rank";
 
 export interface ReportContext {
   record: RecordDetail;
@@ -13,22 +14,11 @@ export interface ReportContext {
 }
 export type Scope = NonNullable<StrengthSnapshot["scope"]>;
 type Progress = Extract<WsEvent, {type:"strength_progress"}>;
-export const profiles = ["20k","15k","10k","5k","1k","1d","2d","3d","4d","5d","6d","7d","8d","9d"];
 export const planned = (side:StrengthSnapshot["sides"][number]) => Math.min(32,side.eligible ?? 0);
 const active = (s?:StrengthSnapshot) => s?.state === "queued" || s?.state === "running";
 
-export function profileRange(ranks: readonly string[]): [number, number] | undefined {
-  if (ranks.length !== 1 && ranks.length !== 2) return;
-  const low = profiles.indexOf(ranks[0]);
-  if (low < 0) return;
-  if (ranks.length === 1) return [low, low];
-  const high = profiles.indexOf(ranks[1]);
-  if (high <= low || (low === 0 && high === profiles.length - 1)) return;
-  return [low, high];
-}
-
 function matchesSource(data: Progress | StrengthSnapshot, record: RecordDetail) {
-  return data.scale === "human-profile-v4" && data.file === record.file &&
+  return data.scale === "human-profile-v5" && data.file === record.file &&
     data.record_version === record.record_version && !!record.analysis_revision &&
     data.analysis_revision === record.analysis_revision;
 }
@@ -37,21 +27,22 @@ export function matchesReport(data: StrengthSnapshot, record: RecordDetail): boo
   const targets = data.scope === "both" ? 2 : data.scope ? 1 : 0;
   const expected=data.sides.reduce((sum,s)=>sum+(
     data.scope==="both" || data.scope===(s.color===1?"black":"white") ? planned(s)*profiles.length : 0),0);
-  if (!matchesSource(data,record) || data.sides.length !== 2 || data.completed > data.total ||
+  if ((targets ? !data.model_key || !/^[a-f0-9]{64}$/.test(data.model_key) : data.model_key !== null) ||
+      !matchesSource(data,record) || data.sides.length !== 2 || data.completed > data.total ||
       data.total !== expected || (data.state === "done" && data.completed !== data.total) ||
       (data.state === "blocked") !== !targets || !!targets !== !!data.basis ||
       !!data.job_id !== !["idle","blocked"].includes(data.state)) return false;
   for (const [i, s] of data.sides.entries()) {
     const targeted = data.scope === "both" || data.scope === (i ? "white" : "black");
     const finished = s.status === "estimated" || s.status === "indistinct";
-    if (s.color !== i + 1 || s.sampled > planned(s) || (!!s.extra && (s.eligible!==16 || s.extra>4)) || (s.status !== "estimated" && s.ranks.length)) return false;
+    if ("ranks" in s || s.color !== i + 1 || s.sampled > planned(s) || (!!s.extra && (s.eligible!==16 || s.extra>4)) || (s.status !== "estimated" && s.rating !== null)) return false;
     if (targeted && (data.state === "done" ? !finished :
         active(data) ? s.status !== "pending" : s.status !== "ready")) return false;
     if (s.status === "pending" && !targeted) return false;
     if (s.status === "too_short" && planned(s)>=16) return false;
     if (finished) {
       if (!data.job_id || s.sampled !== planned(s) || planned(s)<16) return false;
-      if (s.status === "estimated" && !profileRange(s.ranks)) return false;
+      if (s.status === "estimated" && !validBand(s.rating)) return false;
     } else if (s.status !== "pending" && s.sampled !== 0) return false;
     if ((s.status === "ready" || s.status === "pending") && planned(s)<16) return false;
   }

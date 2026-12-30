@@ -42,7 +42,7 @@
 | 双停、死活改判、计分、恢复与确认 | [点目](openspec/specs/scoring/spec.md) |
 | SGF、筛选、摆子、书签与笔记 | [棋谱](openspec/specs/game-records/spec.md) |
 | 原谱回放、游标、整谱分析、曲线与缓存 | [复盘](openspec/specs/game-review/spec.md) |
-| 棋力缓存、野狐快估、成长与组题 | [棋力报告](openspec/specs/review-strength/spec.md) |
+| 三档校准、棋力缓存、野狐快估、成长与组题 | [棋力报告](openspec/specs/review-strength/spec.md) |
 | 选题、重下、再战、对照、替代手、解说与分享 | [关键手练习](openspec/specs/key-move-practice/spec.md) |
 | 空间统计、清理和偏好迁移 | [本地数据](openspec/specs/local-data/spec.md) |
 | 收藏、复练、历史、周报与迁移 | [复练](openspec/specs/spaced-study/spec.md) |

@@ -706,35 +706,64 @@ test("双方报告按各自可评实战为分母，点 0、停着与缺失一选
 test("双方估算只接受新版同谱同轮、按色有序且样本完整的参考区间", async () => {
   const { matchesReport } = await vite.ssrLoadModule("/src/features/review/useStrength.ts");
   const record = {file:"a",record_version:"v",analysis_revision:"c"};
-  const snap={...record,scale:"human-profile-v4",scope:"both",job_id:"j",basis:"b",completed:896,total:896,state:"done",
-    sides:[1,2].map(color=>({color,eligible:33,sampled:32,status:"estimated",ranks:["1k","1d"]}))};
+  const snap={...record,scale:"human-profile-v5",model_key:"f".repeat(64),scope:"both",job_id:"j",basis:"b",completed:192,total:192,state:"done",
+    sides:[1,2].map(color=>({color,eligible:33,sampled:32,status:"estimated",rating:{low:2,center:4.1,high:6}}))};
   assert.ok(matchesReport(snap,record));
   const withBlack = patch => ({...snap,sides:[{...snap.sides[0],...patch},snap.sides[1]]});
-  assert.ok(matchesReport(withBlack({ranks:["5k","1d"]}),record));
-  assert.ok(matchesReport(withBlack({ranks:[],status:"indistinct"}),record));
-  assert.ok(!matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:16}),
-    scope:"white",total:448,completed:448},record));
-  assert.ok(matchesReport({...withBlack({ranks:[],status:"too_short",sampled:0,eligible:11}),
-    scope:"white",total:448,completed:448},record));
+  assert.ok(matchesReport(withBlack({rating:{low:0,center:1,high:5}}),record));
+  assert.ok(matchesReport(withBlack({rating:null,status:"indistinct"}),record));
+  assert.ok(!matchesReport({...withBlack({rating:null,status:"too_short",sampled:0,eligible:16}),
+    scope:"white",total:96,completed:96},record));
+  assert.ok(matchesReport({...withBlack({rating:null,status:"too_short",sampled:0,eligible:11}),
+    scope:"white",total:96,completed:96},record));
   for(const patch of [{job_id:null},{basis:null},{completed:639},{state:"running"},
-    {scale:"human-profile-v1"},{scale:"human-profile-v2"},{total:448,completed:448},
+    {scale:"human-profile-v1"},{scale:"human-profile-v4"},{model_key:null},{total:96,completed:96},
     {analysis_revision:"old"},{record_version:"old"},{file:"x"},{sides:[]},
     {sides:[...snap.sides].reverse()}]) assert.equal(matchesReport({...snap,...patch},record),false);
-  for(const patch of [{sampled:31},{eligible:3},{ranks:["1d","5k"]},{ranks:["1k","1k"]},
-    {ranks:["10d"]},{ranks:["20k","9d"]},{ranks:[]},{status:"indistinct"},
-    {status:"indistinct",ranks:[],sampled:31},{status:"pending",ranks:[]}])
+  for(const patch of [{sampled:31},{eligible:3},{ranks:["9d"]},{rating:{low:3,center:2,high:4}},{rating:{low:3,center:3,high:3}},
+    {rating:{low:0,center:3,high:14}},{rating:{low:0,center:NaN,high:7}},{rating:null},{status:"indistinct"},
+    {status:"indistinct",rating:null,sampled:31},{status:"pending",rating:null}])
     assert.equal(matchesReport(withBlack(patch),record),false);
 });
 
-test("棋力报告按各自的档位顺序区分单档、相邻档和宽区间", async () => {
-  const { profileRange } = await vite.ssrLoadModule("/src/features/review/useStrength.ts");
-  assert.deepEqual(profileRange(["9d"]), [13,13]);
-  assert.deepEqual(profileRange(["1k","1d"]), [4,5]);
-  assert.deepEqual(profileRange(["5k","1d"]), [3,5]);
-  assert.equal(profileRange([]), undefined);
-  assert.equal(profileRange(["1d","1k"]), undefined);
+test("整级整段保留尾零，跨级段连续且不造零级，非法值不展示",async()=>{
+  const {rank,rankRange}=await vite.ssrLoadModule("/src/features/review/rank.ts");
+  assert.deepEqual([0,1.1,3.99,4,4.1,4.9,5,5.9,13,14,NaN].map(rank),
+    ["5.0K","3.9K","1.0K","1.0K","1.0K +0.1","1.0K +0.9","1.0D","1.9D","9.0D","—","—"]);
+  assert.equal(rankRange({low:3.1,high:6.2}),"1.9K – 2.2D");
+  assert.equal(new Set(Array.from({length:131},(_,i)=>rank(i/10))).size,131);
 });
 
+test("阶段独立分母、双指标和先验完整性按方计算，不用手后胜率筛样",async()=>{
+  const {performanceReport}=await vite.ssrLoadModule("/src/features/review/performance.ts");
+  const moves=Array.from({length:151},(_,i)=>({color:1+i%2,point:1}));
+  const positions=Array.from({length:152},(_,n)=>({n,winrate_black:.5,score_lead_black:0,
+    best_prior:1,best:{point:1,winrate_black:.5,score_lead_black:0}}));
+  const record={file:"p",record_version:"r",size:19,moves,analysis:{file:"p",record_version:"r",
+    perspective:"black",pick_version:2,backend:"eigen",model:"m",visits:160,fingerprint:"f",positions}};
+  positions[0].winrate_black=.2;
+  positions[0].best={point:0,winrate_black:.75,score_lead_black:8};
+  positions[0].best_prior=.5;
+  positions[2].winrate_black=.8;
+  positions[2].best={point:0,winrate_black:.509,score_lead_black:.49};
+  positions[1].best={point:0,winrate_black:.5,score_lead_black:-5};
+  for(let i=4;i<60;i++) moves[i].point=null;
+  const parts=performanceReport(record,true);
+  assert.deepEqual(parts.map(p=>[p.start,p.end]),[[1,151],[1,60],[61,150],[151,151]]);
+  const [black,white]=parts[1].sides;
+  assert.deepEqual([black.rated,black.hits,black.quality.near,black.quality.severe,black.quality.handled,black.quality.critical],[2,0,1,1,1,2]);
+  assert.equal(black.average,4.245);
+  assert.equal(black.quality.win,12.95);
+  assert.ok(Math.abs(black.quality.points-(5*.75+.49)/1.75)<1e-7);
+  assert.ok(Math.abs(black.quality.adjustedWin-(15*.75+.9)/1.75)<1e-7);
+  assert.equal(white.quality.severe,1);
+  assert.equal(white.quality.win,15);
+  assert.equal(parts[3].sides[1].quality,undefined);
+  delete positions[2].best_prior;
+  const quality=performanceReport(record,true)[1].sides[0].quality;
+  assert.equal(quality.prior,false);
+  assert.ok(Math.abs(quality.points-2.745)<1e-7);
+});
 
 test("棋力按原始手号划分，停着和缺失一选仍占手号，尾段与题面独立", async () => {
   const {performanceReport,initialSide,comparison} = await vite.ssrLoadModule("/src/features/review/performance.ts");
@@ -769,22 +798,22 @@ test("棋力按原始手号划分，停着和缺失一选仍占手号，尾段�
 test("棋力进度只按已核实的任务及连续序号合并，未完成的一方不能提前带档",async()=>{
   const {mergeProgress,matchesReport}=await vite.ssrLoadModule("/src/features/review/useStrength.ts");
   const r={file:"a",record_version:"v",analysis_revision:"a"};
-  const e={...r,type:"strength_progress",scale:"human-profile-v4",basis:"test",job_id:"j",
-    scope:"white",seq:3,completed:70,total:448,state:"running",eta:50};
+  const e={...r,type:"strength_progress",scale:"human-profile-v5",model_key:"f".repeat(64),basis:"test",job_id:"j",
+    scope:"white",seq:3,completed:70,total:96,state:"running",eta:50};
   const snap={...e,seq:2,completed:40,sides:[
-    {color:1,eligible:34,sampled:32,status:"estimated",ranks:["2d","4d"]},
-    {color:2,eligible:33,sampled:2,status:"pending",ranks:[]}]};
+    {color:1,eligible:34,sampled:32,status:"estimated",rating:{low:6,center:7,high:8}},
+    {color:2,eligible:33,sampled:2,status:"pending",rating:null}]};
   assert.ok(matchesReport(snap,r));
   const merged=mergeProgress(snap,e,r);
   assert.equal(merged.completed,70);
-  assert.equal(merged.sides[1].sampled,5);
+  assert.equal(merged.sides[1].sampled,23);
   assert.deepEqual(merged.sides[0],snap.sides[0]);
   assert.equal(mergeProgress(snap,{...e,seq:2},r),"ignore");
   assert.equal(mergeProgress(snap,{...e,file:"other"},r),"ignore");
   for(const patch of [{seq:4},{job_id:"x"},{basis:"x"},{state:"done"},{scope:"black"},{completed:500}])
     assert.equal(mergeProgress(snap,{...e,...patch},r),"refresh");
   assert.equal(matchesReport({...snap,scope:"black"},r),false);
-  assert.equal(matchesReport({...snap,sides:[snap.sides[0],{...snap.sides[1],ranks:["2d"]}]},r),false);
+  assert.equal(matchesReport({...snap,sides:[snap.sides[0],{...snap.sides[1],rating:{low:3,center:5,high:7}}]},r),false);
 });
 
 test("短练只选最早三道启用到期题，题面切换和小结独立", async () => {
@@ -916,10 +945,10 @@ test("七日窗口包含第七天，在午夜滚动排除",async()=>{
 test("分方进度在一方取满 16 手后继续计另一方",async()=>{
   const {matchesReport,mergeProgress}=await vite.ssrLoadModule("/src/features/review/useStrength.ts");
   const r={file:"a",record_version:"v",analysis_revision:"x"};
-  const e={...r,type:"strength_progress",scale:"human-profile-v4",basis:"b",job_id:"j",
-    scope:"both",seq:2,completed:38*14,total:40*14,state:"running",eta:null};
+  const e={...r,type:"strength_progress",scale:"human-profile-v5",model_key:"f".repeat(64),basis:"b",job_id:"j",
+    scope:"both",seq:2,completed:38*3,total:40*3,state:"running",eta:null};
   const prior={...e,seq:1,completed:0,sides:[16,24].map((eligible,i)=>({
-    color:i+1,eligible,sampled:0,extra:i?0:2,status:"pending",ranks:[]}))};
+    color:i+1,eligible,sampled:0,extra:i?0:2,status:"pending",rating:null}))};
   assert.equal(matchesReport(prior,r),true);
   assert.equal(matchesReport({...prior,scale:"human-profile-v3"},r),false);
   assert.deepEqual(mergeProgress(prior,e,r).sides.map(s=>s.sampled),[16,22]);
@@ -973,4 +1002,60 @@ test("专项诊断按本人问题手号分段，首尾阈值为一目",async()=>
   assert.equal(diagnose(rows).find(g=>g.key==="closing").cases.length,2);
   rows[0].windows=[.5,1.499];
   assert.equal(diagnose(rows).some(g=>g.key==="closing"),false);
+});
+
+test("长期棋力保留未舍入中位数，缺口、同日交界和不同模型不能合并",async()=>{
+  const {summary}=await vite.ssrLoadModule("/src/features/growth/levels.ts");
+  const list=Array.from({length:15},(_,i)=>({
+    row:{record:{date:"2026-12-"+(31-i)}},
+    calibrated:{center:8.37-i*.21,model:"h3",moves:32},
+    quick:{center:4.3,model:"fast",moves:60}
+  }));
+  for(const n of [0,4,5,9,10,14,15]) {
+    const stats=summary(list.slice(0,n),"calibrated");
+    assert.equal(!!stats.five.stats,n>=5);
+    assert.equal(!!stats.fifteen.stats,n===15);
+    assert.equal(stats.change!==null,n>=10);
+  }
+  const all=summary(list,"calibrated");
+  assert.ok(Math.abs(all.change-1.05)<1e-8);
+  assert.ok(Math.abs(all.five.stats.median-7.95)<1e-8);
+  assert.ok(Math.abs(all.fifteen.stats.low-6.165)<1e-8);
+  assert.ok(Math.abs(all.fifteen.stats.high-7.635)<1e-8);
+  assert.equal(summary(list,"quick").change,0);
+  list[5].row.record.date=list[4].row.record.date;
+  assert.equal(summary(list,"calibrated").change,null);
+  list[5].row.record.date="2026-12-26";
+  for(const item of list.slice(5)) item.calibrated.model="another";
+  const changed=summary(list,"calibrated");
+  assert.ok(changed.five.stats && changed.fifteen.mixed);
+  assert.equal(changed.change,null);
+  delete list[2].calibrated;
+  assert.equal(summary(list,"calibrated").five.stats,null);
+  assert.equal(summary(list,"quick").fifteen.stats.median,4.3);
+});
+
+
+test("单手和单盘英文数量、棋谱库与复盘入口文案",async()=>{
+  const {lang,setLang,t}=await vite.ssrLoadModule("/src/i18n.ts");
+  const saved=globalThis.document, old=lang();
+  globalThis.document={documentElement:{}};
+  try {
+    setLang("en");
+    for(const key of ["strength.too_short","recent.loss","growth.add","growth.consent",
+      "growth.how","strength.inspect","strength.skip","level.source","level.change"]) {
+      const label=t(key,{n:1,delta:"+1.0",side:"White",before:"2.0D",x:"0.5"});
+      assert.ok(label.includes("1") && !label.includes("{"),label);
+      assert.doesNotMatch(label,/\b1(?:\.0)? (?:eligible |rated |eligible selected )?(?:games|moves|ranks|passes)\b/);
+    }
+    for (const l of ["en","zh"]) {
+      setLang(l);
+      assert.ok(t("growth.empty",{title:t("recent.title")}).includes(t("recent.title")));
+      assert.ok(t("level.humanInfo",{title:t("strength.title")}).includes(t("strength.title")));
+    }
+  } finally {
+    setLang(old);
+    if (saved===undefined) delete globalThis.document;
+    else globalThis.document=saved;
+  }
 });

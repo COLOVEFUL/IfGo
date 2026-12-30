@@ -2,7 +2,16 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from ifgo.review.scale import COLORS, MINIMUM, QUERIES, RANKS, SAMPLES, Rank, Scope, StrengthScale
+from ifgo.review.scale import (
+    COLORS,
+    MINIMUM,
+    PROFILES,
+    QUERIES,
+    SAMPLES,
+    Rank,
+    Scope,
+    StrengthScale,
+)
 from ifgo.wire.common import Count, ErrPayload, Ownership, Rate, Side, Wire
 from ifgo.wire.game import LineMove
 
@@ -134,6 +143,7 @@ class Pick(Wire):
 
 
 class ReviewPosition(Estimate):
+    best_prior: Rate | None = None
     n: Count
     best: Pick | None
     ownership: Ownership
@@ -252,6 +262,7 @@ class ReviewAnalysis(Wire):
 
 
 class PlayConditions(Wire):
+    origin: str = ""
     stated_komi: bool
     handicap: Count
     rule: str
@@ -312,6 +323,22 @@ class StrengthRequest(Wire):
         return self
 
 
+StrengthValue = Annotated[float, Field(ge=0, le=13, strict=True)]
+
+
+class StrengthBand(Wire):
+    low: StrengthValue
+    center: StrengthValue
+    high: StrengthValue
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if not self.low <= self.center <= self.high or self.low == self.high:
+            msg = "棋力参考区间无效"
+            raise ValueError(msg)
+        return self
+
+
 class StrengthSide(Wire):
     color: Side
     eligible: Count | None
@@ -327,16 +354,11 @@ class StrengthSide(Wire):
         "ai",
         "unavailable",
     ]
-    ranks: list[Rank] = Field(max_length=2)
+    rating: StrengthBand | None
     reason: ErrPayload | None = None
 
     @model_validator(mode="after")
     def valid_range(self):
-        if len(self.ranks) == 2:
-            lo, hi = map(RANKS.index, self.ranks)
-            if lo >= hi or (lo == 0 and hi == len(RANKS) - 1):
-                msg = "棋力参考区间无效"
-                raise ValueError(msg)
         if self.status == "too_short" and (self.eligible or 0) >= MINIMUM:
             msg = "达到门槛的棋手不能标为样本不足"
             raise ValueError(msg)
@@ -345,7 +367,7 @@ class StrengthSide(Wire):
         ):
             msg = "棋力取样数量无效"
             raise ValueError(msg)
-        if bool(self.ranks) != (self.status == "estimated") or (
+        if (self.rating is not None) != (self.status == "estimated") or (
             self.status in {"estimated", "indistinct"}
             and (self.sampled != min(SAMPLES, self.eligible or 0) or self.sampled < MINIMUM)
         ):
@@ -361,6 +383,7 @@ class StrengthSnapshot(Wire):
     record_version: str
     analysis_revision: str
     basis: str | None
+    model_key: str | None = Field(pattern=r"^[a-f0-9]{64}$")
     job_id: str | None
     seq: Count
     state: Literal["idle", "blocked", "queued", "running", "done", "cancelled", "error"]
@@ -380,9 +403,10 @@ class StrengthSnapshot(Wire):
             or self.completed > self.total
             or self.total
             != sum(min(SAMPLES, s.eligible or 0) for s in self.sides if s.color in colors)
-            * len(RANKS)
+            * len(PROFILES)
             or (self.state == "blocked") != (not colors)
             or bool(colors) != bool(self.basis)
+            or bool(colors) != bool(self.model_key)
             or bool(self.job_id) != (self.state not in {"idle", "blocked"})
             or (self.state == "done" and self.completed != self.total)
         ):
@@ -423,7 +447,7 @@ class StrengthEvent(Wire):
     state: Literal["queued", "running", "done", "cancelled", "error", "invalidated"]
     seq: Count
     completed: Count
-    total: Count = Field(ge=MINIMUM * len(RANKS), le=2 * QUERIES)
+    total: Count = Field(ge=MINIMUM * len(PROFILES), le=2 * QUERIES)
     eta: Count | None
 
 
@@ -432,6 +456,7 @@ class FoxSide(Wire):
     status: Literal["ai", "unsupported", "short", "ok"]
     low: str | None = None
     high: str | None = None
+    rating: StrengthBand | None = None
     moves: int
 
 

@@ -111,3 +111,86 @@ def receipt(ctx,url):
     expect(p.locator("#dlg-review")).to_be_visible()
     p.close()
     print("通过：上一手回执滞后时当前推荐仍成功标记")
+
+def ranks(ctx,url,folder,practice_cache):
+    """两组来源，已校准样本和快估不能互相补缺。"""
+    import hashlib
+    import re
+    from unittest.mock import patch
+    from ifgo import main,settings
+    from ifgo.katago import KataGoEngine
+    from ifgo.sgf import SgfGame
+    from ifgo.review.strength import source_for,initial
+    from ifgo.review.strength_cache import publish
+    from ifgo.wire.review import StrengthSnapshot
+
+    assert not url.endswith((":8900",":8920"))
+    pkg=settings.PACKAGES["cpu"]
+    engine=KataGoEngine(pkg.exe,pkg.model,pkg.backend)
+    engine.ready=True
+    engine.fingerprint="c"*64
+    weights=folder.parent/"levels-human.bin"
+    weights.write_bytes(b"rank-test")
+    engine.human_model=weights
+    engine.human_fingerprint=hashlib.sha256(weights.read_bytes()).hexdigest()
+    with patch.object(main.state.engine,"engine",engine):
+        for i in range(16):
+            game=SgfGame(moves=[(j%2+1,j+i) for j in range(120)],player_color=1,
+                         white_name="KataGo (1d, rank)",date=f"2026-10-{i+1:02}")
+            path=folder/f"ranks-{i:02}.sgf"
+            source="test" if i<15 else "other"
+            raw=game.to_sgf().replace("(;",f"(;AP[{source}:1]").encode()
+            path.write_bytes(raw)
+            picks={i:dict(point=0,winrate_black=.5,score_lead_black=0) for i in range(1,121)}
+            cache=practice_cache(path,120,picks,size=19,model=pkg.model.name)
+            data=json.loads(cache.read_bytes())
+            data.update(fingerprint=engine.fingerprint,record_size=len(raw),
+                        record_mtime_ns=path.stat().st_mtime_ns)
+            cache.write_text(json.dumps(data),encoding="utf8")
+            src=source_for(path.name,data["record_version"],hashlib.sha256(cache.read_bytes()).hexdigest())
+            snap=initial(src,engine)
+            center=1+i*.5
+            snap["sides"][0].update(status="estimated",sampled=32,
+                rating=dict(low=max(0,center-3),center=center,high=center+3))
+            snap.update(state="done",job_id=f"mock-{i}",completed=snap["total"],seq=2)
+            StrengthSnapshot.model_validate(snap,strict=True)
+            assert publish(path,snap)
+        page=ctx.new_page()
+        page.set_default_timeout(12000)
+        writes=[]
+        page.on("request",lambda req:writes.append(req.url) if req.method=="POST" and "strength" in req.url else None)
+        page.goto(url,wait_until="networkidle")
+        page.click("#card-records")
+        page.click("#lib-rescan")
+        for i in range(16):
+            page.check(f'[data-compare-file="ranks-{i:02}.sgf"]')
+        page.click("#lib-compare")
+        page.click("#recent-run")
+        expect(page.locator("#growth-add")).to_contain_text("16")
+        page.click("#growth-add")
+        page.click("#growth-confirm")
+        page.click("#growth-view")
+        select=page.locator("#growth-group")
+        expect(select.locator("option")).to_have_count(2)
+        options=select.locator("option").all_text_contents()
+        group=next(i for i,v in enumerate(options) if "test" in v)
+        select.select_option(index=group)
+        area=page.locator(".rank-history")
+        five=area.locator('[data-window="5"]')
+        fifteen=area.locator('[data-window="15"]')
+        expect(five.locator("strong")).to_have_text("3.0D")
+        expect(fifteen.locator("strong")).to_have_text("1.0K +0.5")
+        expect(area.locator(".level-change")).to_contain_text("+2.5")
+        area.locator(".level-evidence summary").click()
+        expect(area.locator(".level-evidence .g-row")).to_have_count(15)
+        page.set_viewport_size({"width":320,"height":700})
+        assert area.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        page.click('[data-level="quick"]')
+        expect(five.locator("strong")).to_have_text(re.compile(r".*\.\d[KD].*"))
+        select.select_option(index=1-group)
+        expect(five).to_contain_text("1/5")
+        select.select_option(index=group)
+        expect(five.locator("strong")).to_have_text("3.0D")
+        assert not writes
+        page.close()
+    print("通过：5/15 局长期棋力、小数跨级、来源切换、逐局证据、窄屏与只读")

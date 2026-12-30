@@ -1684,6 +1684,7 @@ export interface components {
             low?: string | null;
             /** Moves */
             moves: number;
+            rating?: components["schemas"]["StrengthBand"] | null;
             /**
              * Status
              * @enum {string}
@@ -2273,6 +2274,11 @@ export interface components {
             handicap: number;
             /** Main */
             main: string;
+            /**
+             * Origin
+             * @default
+             */
+            origin?: string;
             /** Overtime */
             overtime: string;
             /** Rule */
@@ -2548,6 +2554,8 @@ export interface components {
         /** ReviewPosition */
         ReviewPosition: {
             best: components["schemas"]["Pick"] | null;
+            /** Best Prior */
+            best_prior?: number | null;
             /** N */
             n: number;
             /** Ownership */
@@ -2851,6 +2859,15 @@ export interface components {
             /** Records Dir */
             records_dir: string;
         };
+        /** StrengthBand */
+        StrengthBand: {
+            /** Center */
+            center: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+        };
         /**
          * StrengthEvent
          * @description 仅发布进度。档位结果需要读取核验过的完整快照。
@@ -2874,7 +2891,7 @@ export interface components {
              * Scale
              * @constant
              */
-            scale: "human-profile-v4";
+            scale: "human-profile-v5";
             /**
              * Scope
              * @enum {string}
@@ -2933,8 +2950,7 @@ export interface components {
              * @default 0
              */
             extra?: number;
-            /** Ranks */
-            ranks: ("20k" | "15k" | "10k" | "5k" | "1k" | "1d" | "2d" | "3d" | "4d" | "5d" | "6d" | "7d" | "8d" | "9d")[];
+            rating: components["schemas"]["StrengthBand"] | null;
             reason?: components["schemas"]["ErrPayload"] | null;
             /** Sampled */
             sampled: number;
@@ -2969,13 +2985,15 @@ export interface components {
              * @default false
              */
             memory_only?: boolean;
+            /** Model Key */
+            model_key: string | null;
             /** Record Version */
             record_version: string;
             /**
              * Scale
              * @constant
              */
-            scale: "human-profile-v4";
+            scale: "human-profile-v5";
             /** Scope */
             scope: ("both" | "black" | "white") | null;
             /** Seq */

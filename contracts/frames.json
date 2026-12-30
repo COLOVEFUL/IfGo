@@ -634,6 +634,20 @@
               }
             ]
           },
+          "best_prior": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Best Prior"
+          },
           "n": {
             "minimum": 0,
             "title": "N",
@@ -1108,6 +1122,20 @@
                 "type": "null"
               }
             ]
+          },
+          "best_prior": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Best Prior"
           },
           "n": {
             "minimum": 0,
@@ -4443,6 +4471,20 @@
               }
             ]
           },
+          "best_prior": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Best Prior"
+          },
           "n": {
             "minimum": 0,
             "title": "N",
@@ -4911,7 +4953,7 @@
             "type": "string"
           },
           "scale": {
-            "const": "human-profile-v4",
+            "const": "human-profile-v5",
             "title": "Scale",
             "type": "string"
           },
@@ -4942,7 +4984,7 @@
             "type": "string"
           },
           "total": {
-            "maximum": 896,
+            "maximum": 192,
             "minimum": 0,
             "title": "Total",
             "type": "integer"

@@ -62,6 +62,10 @@ def valid_position(p: dict, n: int, area: int) -> bool:
         and isinstance(p.get("ownership"), list)
         and len(p["ownership"]) == area
         and all(_finite(v) and -1 <= v <= 1 for v in p["ownership"])
+        and (
+            "best_prior" not in p
+            or (_finite(p["best_prior"]) and 0 < p["best_prior"] <= 1)
+        )
         and "best" in p
         and (p["best"] is None or valid_pick(p["best"], area))
     )

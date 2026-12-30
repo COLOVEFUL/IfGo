@@ -4,7 +4,8 @@ import { stateSynchronized } from "../../api";
 import { errPayloadText, t } from "../../i18n";
 import type { RecordDetail, StrengthSide } from "../../types";
 import UiButton from "../../ui/UiButton.vue";
-import { planned, profileRange, profiles, type StrengthTracker } from "./useStrength";
+import { rank, rankRange, profiles, ticks } from "./rank";
+import { planned, type StrengthTracker } from "./useStrength";
 
 const props = defineProps<{ record:RecordDetail; tracker:StrengthTracker }>();
 const emit = defineEmits<{engine:[]}>();
@@ -26,8 +27,7 @@ function headline(side?: StrengthSide) {
   if (!record.value.analysis_revision || fault.value) return t("strength.unavailable");
   if (!side) return t("strength.checking");
   switch (side.status) {
-    case "estimated": return t(side.ranks.length === 1 ? "strength.matches" : "strength.range",
-      {ranks:side.ranks.join("–").toUpperCase()});
+    case "estimated": return side.rating ? t("strength.range",{ranks:rank(side.rating.center)}) : "—";
     case "ai": return t("strength.aiTitle");
     case "too_short": return t("strength.short");
     case "unsupported": return t("strength.special");
@@ -38,7 +38,7 @@ function headline(side?: StrengthSide) {
   }
 }
 function note(side?:StrengthSide) {
-  if (!side || fault.value) return "";
+  if (!side || fault.value || !stateSynchronized.value) return "";
   if (side.reason?.code === "engine.human_model_required") return t("strength.missing");
   if (side.reason) return errPayloadText(side.reason);
   const count=planned(side);
@@ -47,10 +47,11 @@ function note(side?:StrengthSide) {
   if (side.status === "ready") return t("strength.eligible",{n:side.eligible ?? 0})+" · "+quality;
   const n = t("strength.status",{n:side.eligible ?? 0,m:side.sampled})+" · "+quality;
   if (side.status === "indistinct") return t("strength.indistinct")+" "+n;
-  const end = side.ranks.includes("20k") ? t("strength.lower") :
-    side.ranks.includes("9d") ? t("strength.upper") : "";
-  const range = profileRange(side.ranks);
-  const wide = range && range[1] - range[0] >= 2 ? t("strength.wide") : "";
+  if (!side.rating) return n;
+  const {low,high} = side.rating;
+  const end = low === 0 && high === 13 ? t("strength.bothLimits") :
+    low === 0 ? t("strength.lower") : high === 13 ? t("strength.upper") : "";
+  const wide = high-low >= 2 ? t("strength.wide") : "";
   return [n,end,wide].filter(Boolean).join(" · ");
 }
 
@@ -59,8 +60,8 @@ const confirmedJob = ref<string>();
 const keep = useTemplateRef<InstanceType<typeof UiButton>>("keep");
 const start = useTemplateRef<InstanceType<typeof UiButton>>("start");
 const disabled = computed(() => saving.value || !ready.value || checking.value);
-const tracks = computed(() => snapshot.value?.sides.map(s => profileRange(s.ranks)) ?? []);
-const percent = (i:number) => (100 * i / (profiles.length - 1))+"%";
+const tracks = computed(() => !fault.value && stateSynchronized.value ? snapshot.value?.sides.map(s => s.rating) ?? [] : []);
+const percent = (i:number) => (100 * i / 13)+"%";
 watch([() => snapshot.value?.job_id,busy],() => { confirmedJob.value = undefined; });
 
 function request() {
@@ -99,19 +100,21 @@ defineExpose({dismiss});
           <span :title="name">{{ name }}</span>
         </div>
         <strong :class="{estimated:tracks[i]}">{{ headline(snapshot?.sides[i]) }}</strong>
+        <span class="strength-band" v-if="tracks[i]">{{t("strength.band",{range:rankRange(tracks[i]!)})}}</span>
         <small>{{ note(snapshot?.sides[i]) }}</small>
       </div>
     </div>
     <div v-if="!fault && tracks.some(Boolean)" class="strength-ladder" aria-hidden="true">
       <div class="strength-line" v-for="(range,i) in tracks" :key="i" :class="{absent:!range}">
-        <i v-for="(_,j) in profiles" :key="j" class="strength-dot" :style="{left:percent(j)}"></i>
+        <i v-for="j in ticks" :key="j" class="strength-dot" :style="{left:percent(j)}"></i>
         <template v-if="range">
-          <i class="strength-range" :class="{white:i}" :style="{left:percent(range[0]),right:percent(profiles.length-1-range[1])}"></i>
-          <i v-for="j in new Set(range)" :key="j" class="stone-ico" :class="i?'w':'b'" :style="{left:percent(j)}"></i>
+          <i class="strength-range" :class="{white:i}" :style="{left:percent(range.low),right:percent(13-range.high)}"></i>
+          <i class="stone-ico" :class="i?'w':'b'" :style="{left:percent(range.center)}"></i>
         </template>
       </div>
-      <div class="strength-scale"><span v-for="p in profiles" :key="p">{{ " "+p.toUpperCase() }}</span></div>
+      <div class="strength-scale"><span v-for="p in ticks" :key="p">{{ rank(p) }}</span></div>
     </div>
+    <small v-if="tracks.some(Boolean)">{{t("strength.gap")}}</small>
     <div v-if="snapshot && busy" class="strength-progress">
       <span>{{ t("strength.progress",{n:snapshot.completed,m:snapshot.total}) }}</span>
       <span v-if="snapshot.eta">{{ t("strength.eta",{n:snapshot.eta}) }}</span>

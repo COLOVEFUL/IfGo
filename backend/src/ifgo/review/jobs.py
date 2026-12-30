@@ -261,6 +261,17 @@ class ReviewJobs:
                         "best": _review_pick(ana),
                         "ownership": ana.ownership,
                     }
+                    # 只取手前主网一选的先验。旧整谱、停着与缺少先验的引擎仍可正常评级。
+                    if not ana.top_is_pass:
+                        prior = next(
+                            (m.get("prior") for m in ana.best_moves if m.get("order") == 0), None
+                        )
+                        if (
+                            isinstance(prior, (int, float))
+                            and not isinstance(prior, bool)
+                            and 0 < prior <= 1
+                        ):
+                            position["best_prior"] = prior
                     _check_positions(valid_position(position, n, game.size**2))
                     # 先验证未经舍入的原始值，避免越界值和布尔值被取整为合法归属。
                     position["ownership"] = [round(v, 3) for v in ana.ownership]

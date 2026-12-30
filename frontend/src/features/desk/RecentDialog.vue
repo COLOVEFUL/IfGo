@@ -146,7 +146,7 @@ onBeforeUnmount(() => life.abort());
       <article class="recent-set" v-for="({ rows, summary, older, newer }, index) of groups.sets" :key="index">
         <h3>{{ t("recent.group", { n: rows.length }) }} · {{ t(`recent.${rows[0].opponent || 'human'}`) }}
           {{ rows[0].opponent === 'ai' ? rows[0].rank : "" }} · {{ t(`recent.${rows[0].mode}`) }}</h3>
-        <small>{{ t("board.lines", { n:rows[0].record.size }) }} · {{ rows[0].record.conditions?.rule }} ·
+        <small>{{ t("board.lines", { n:rows[0].record.size }) }} · {{ rows[0].record.conditions?.origin || t("level.unknown") }} · {{ rows[0].record.conditions?.rule }} ·
           {{ t("recent.conditions", { h:rows[0].record.conditions!.handicap, k:rows[0].record.komi,
             main: rows[0].record.conditions!.main || "—", overtime: rows[0].record.conditions!.overtime || "—" }) }}
           · {{ analysisSource(rows[0].record.analysis!.model, rows[0].record.analysis!.visits) }}

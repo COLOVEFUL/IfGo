@@ -70,6 +70,7 @@ class SgfGame:
     stated_rule: str = ""
     stated_main: str = ""
     stated_overtime: str = ""
+    application: str = ""
 
     def to_sgf(self, *, converted: bool = False) -> str:
         props = [
@@ -375,6 +376,9 @@ def _game_from_nodes(nodes: list[dict[str, list[str]]]) -> SgfGame:
         komi=_komi(root.get("KM", [""])[0], handicap, from_fox=from_fox),
         handicap=handicap,
         from_fox=from_fox,
+        application="foxwq"
+        if from_fox
+        else root.get("AP", [""])[0].partition(":")[0].strip().casefold(),
         player_color=_player_color(root),
         local_context=_local_context(root),
         rule=root.get("RU", ["Chinese"])[0],

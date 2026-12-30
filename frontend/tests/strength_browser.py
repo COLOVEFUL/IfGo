@@ -42,7 +42,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
     calls = []
     gate = threading.Event()
     hint_steps = [threading.Event(), threading.Event()]
-    preferred = {1: ("rank_1k", "rank_1d"), 2: ("rank_1d", "rank_3d")}
+    preferred = {1: None, 2: ("rank_9d",)}
 
     async def answer(moves, **kwargs):
         if update := kwargs.get("on_update"):
@@ -58,7 +58,12 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         policy = [0.] * 362
         side = kwargs["to_move"]
         point = game.moves[len(moves)][1]
-        policy[point] = .2 if kwargs["human_profile"] in preferred[side] else .1
+        if preferred[side] is None:
+            # 前后两半给出相反信号，区间触及两端，中心落在 1K 与 1D 之间。
+            target, mass = ("rank_5k", .9) if len(moves)<42 else ("rank_3d", .6)
+            policy[point] = mass if kwargs["human_profile"] == target else .1
+        else:
+            policy[point] = .2 if kwargs["human_profile"] in preferred[side] else .1
         policy[361] = 1 - policy[point]
         return Analysis(side,.5,0,[0.]*361,human_policy=policy)
 
@@ -119,7 +124,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         page.keyboard.press("Enter")
         expect(action).to_contain_text("取消估算")
         action.focus()
-        expect(report.locator("progress")).to_have_attribute("max","896")
+        expect(report.locator("progress")).to_have_attribute("max","192")
         hint_steps[1].set()
         expect(hint).to_contain_text("303")
         expect(action).to_be_focused()
@@ -153,8 +158,10 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         peer.close()
         gate.set()
         action.click()
-        expect(report).to_contain_text("1K–1D",timeout=12000)
-        expect(report).to_contain_text("1D–3D")
+        expect(report).to_contain_text("1.0K +0.7",timeout=12000)
+        expect(report).to_contain_text("4.2D")
+        expect(report.locator("[data-player='1']")).to_contain_text("5.0K – 9.0D")
+        expect(report).to_contain_text("本局人类棋风参考")
         feedback = report.locator(".strength-feedback")
         expect(feedback).to_have_text("估算完成")
         expect(report).not_to_contain_text("K10")
@@ -163,6 +170,16 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
             page.screenshot(path=str(capture / "report.png"))
         expect(report.locator(".strength-scale span")).to_have_count(14)
         expect(report.locator(".strength-board canvas")).to_be_visible()
+        report.locator("#strength-phases").click()
+        expect(report).to_contain_text("中盘")
+        report.locator('[data-period="2"]').click()
+        expect(report.locator('[data-quality="near"]')).to_contain_text("100.0%")
+        expect(report.locator('[data-quality="adjusted"]')).to_contain_text("仅按局势")
+        expect(report.locator(".strength-moves summary")).to_have_count(1)
+        report.locator(".strength-moves summary").click()
+        report.locator(".strength-steps [data-move]").first.click()
+        expect(page.locator("#rv-label")).to_contain_text("61")
+        entry.click()
         white.click()
         page.locator("#strength-retry-2").press("Enter")
         expect(page.locator("#practice-title")).to_contain_text("22")
@@ -188,14 +205,16 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
                 page.set_viewport_size({"width":width,"height":height})
                 button = entry if width>=1031 else page.locator("#rv-strength-mobile")
                 button.click()
-                expect(report).to_contain_text("1K–1D")
+                expect(report).to_contain_text("1.0K +0.7")
+                expect(report).to_contain_text("触及标尺下界和上界" if locale=="zh" else "At both scale limits")
+                expect(report).to_contain_text("本局人类棋风参考" if locale=="zh" else "Human style estimate for this game")
                 expect(feedback).to_have_text("估算完成" if locale == "zh" else "Estimate complete")
                 assert report.locator(".strength-player span").evaluate_all(
                     "names => names.every(n => getComputedStyle(n).whiteSpace === 'nowrap')"
                 )
                 if capture:
                     page.screenshot(path=str(capture / f"report-{locale}-{width}.png"))
-                report.locator("summary:not(#quick-strength)").click()
+                report.locator(".strength-bottom summary").click()
                 assert report.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                 expect(page.locator("#strength-close")).to_be_in_viewport()
@@ -205,7 +224,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         page.set_viewport_size({"width":1366,"height":768})
         page.emulate_media(forced_colors="active")
         entry.click()
-        expect(report).to_contain_text("1K–1D")
+        expect(report).to_contain_text("1.0K +0.7")
         data["positions"][21]["best"]["score_lead_black"] = -1
         cache.write_bytes(json.dumps(data).encode())
         white.click()
@@ -217,44 +236,44 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         expect(action).to_have_text("估算双方棋力")
         white.click()
         expect(page.locator("#strength-retry-2")).to_contain_text("44")
-        # 双方各有两个不相邻的峰值，交集在区间内部，重开只读复用。
-        preferred[1] = ("rank_5k", "rank_1d")
-        preferred[2] = ("rank_1k", "rank_3d")
+        # 两个校准中心的区间部分重合，重开只读复用。
+        preferred[1] = ("rank_5k", "rank_9d")
+        preferred[2] = ("rank_5k", "rank_3d")
         # 一方完成后关闭面板，入口自行更新。另一方取消和重试不能覆盖已完成的一方。
         gate.clear()
         count = len(calls)
         page.click("#strength-only-1")
-        expect(report.locator("progress")).to_have_attribute("max","448")
+        expect(report.locator("progress")).to_have_attribute("max","96")
         page.keyboard.press("Escape")
         expect(entry).to_contain_text("%")
         gate.set()
         expect(entry).to_contain_text("已完成",timeout=12000)
-        assert len(calls)-count == 448
+        assert len(calls)-count == 96
         entry.click()
         expect(action).to_have_text("估算白方棋力")
-        expect(report.locator(".strength-sides strong")).to_have_text(["约 5K–1D","待估算"])
+        expect(report.locator(".strength-sides strong")).to_have_text(["约 3.4K","待估算"])
         gate.clear()
         action.click()
-        expect(report.locator("progress")).to_have_attribute("max","448")
+        expect(report.locator("progress")).to_have_attribute("max","96")
         action.click()
         page.click("#strength-confirm")
         expect(report).to_contain_text("估算已取消")
-        expect(report.locator(".strength-sides strong").first).to_have_text("约 5K–1D")
+        expect(report.locator(".strength-sides strong").first).to_have_text("约 3.4K")
         count = len(calls)
         gate.set()
         action.click()
         expect(feedback).to_have_text("估算完成", timeout=12000)
-        assert len(calls)-count == 448
+        assert len(calls)-count == 96
         titles = report.locator(".strength-sides strong")
-        expect(titles).to_have_text(["约 5K–1D", "约 1K–3D"])
+        expect(titles).to_have_text(["约 3.4K", "约 2.8D"])
         expect(report.locator('[data-player="1"]')).to_contain_text("取样 32 手")
         expect(report.locator('[data-player="1"]')).to_contain_text("范围较宽")
-        report.locator("summary:not(#quick-strength)").click()
+        report.locator(".strength-bottom summary").click()
         expect(report).to_contain_text("256 种组合")
         page.keyboard.press("Escape")
         page.click("#nav-lang")
         entry.click()
-        expect(titles).to_have_text(["About 5K–1D", "About 1K–3D"])
+        expect(titles).to_have_text(["About 3.4K", "About 2.8D"])
         expect(feedback).to_have_text("Estimate complete")
         expect(report).to_contain_text("Wide range")
         page.set_viewport_size({"width":320,"height":700})
@@ -263,7 +282,7 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         page.keyboard.press("Escape")
         page.click("#nav-lang")
         entry.click()
-        expect(titles.first).to_have_text("约 5K–1D")
+        expect(titles.first).to_have_text("约 3.4K")
         # 新版估值上，黑方各档完全相同，白方仍有上界结果。
         data["positions"][21]["best"]["score_lead_black"] = -2
         cache.write_bytes(json.dumps(data).encode())
@@ -271,9 +290,9 @@ def strength_report(ctx, url, folder, practice_cache, capture=None):
         page.click("#strength-view-2")
         page.click("#strength-reread")
         preferred[1] = ()
-        preferred[2] = ("rank_7d", "rank_9d")
+        preferred[2] = ("rank_3d", "rank_9d")
         action.click()
-        expect(titles).to_have_text(["区分度不足", "约 7D–9D"], timeout=12000)
+        expect(titles).to_have_text(["区分度不足", "约 9.0D"], timeout=12000)
         expect(feedback).to_have_text("估算完成")
         expect(report.locator('[data-player="2"]')).to_contain_text("上界")
         expect(report.locator('[data-player="1"]')).to_contain_text("取样 32 手")

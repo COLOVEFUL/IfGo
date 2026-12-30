@@ -181,6 +181,7 @@ async def record_detail(file_path: str) -> dict:
         if file_path.casefold().startswith("imported/")
         else g.local_context or None,
         "conditions": {
+            "origin": g.application,
             "stated_komi": g.stated_komi,
             "rule": g.stated_rule,
             "main": g.stated_main,

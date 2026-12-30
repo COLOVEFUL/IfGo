@@ -12,6 +12,7 @@ import {percentile,type Pattern} from "./patterns";
 import Training from "./Training.vue";
 import StudyClock from "../study/StudyClock.vue";
 import Patterns from "./Patterns.vue";
+import RankHistory from "./RankHistory.vue";
 import TrendChart from "./TrendChart.vue";
 
 defineProps<{desk:DeskModel;resume:()=>void}>();
@@ -37,7 +38,7 @@ const placement=computed(()=>focus.value && percentile(rows.value,focus.value));
 function choose(i:number){index.value=i;selected.value="";pending.value="";}
 function title(row:Row) {
   return [t("board.lines",{n:row.record.size}),t(row.opponent==="ai"?"recent.ai":"recent.human"),
-      row.rank,t(`recent.${row.mode}`),row.record.conditions?.rule].filter(Boolean).join(" · ");
+      row.rank,t(`recent.${row.mode}`),row.record.conditions?.origin || t("level.unknown"),row.record.conditions?.rule].filter(Boolean).join(" · ");
 }
 async function run(work:()=>Promise<void>){
   if(loading.value) return;
@@ -90,7 +91,7 @@ onMounted(()=>load());
     <p role="alert" v-if="problem">{{problem}}</p>
     <p role="status" v-if="loading">{{t("growth.read",{n:count,total:book?.entries.length ?? 0})}}</p>
     <template v-else-if="book">
-      <p v-if="!book.entries.length" id="growth-empty">{{ t("growth.empty") }}</p>
+      <p v-if="!book.entries.length" id="growth-empty">{{ t("growth.empty",{title:t("recent.title")}) }}</p>
       <template v-else>
         <p>{{ t("growth.how",{n:book.entries.length}) }}</p>
         <label v-if="result.sets.length>1">{{t("growth.group")}}
@@ -103,6 +104,7 @@ onMounted(()=>load());
           <small>{{ t("recent.conditions",{h:focus.record.conditions!.handicap,k:focus.record.komi,
             main:focus.record.conditions!.main||"—",overtime:focus.record.conditions!.overtime||"—"}) }}
             · {{analysisSource(focus.record.analysis!.model,focus.record.analysis!.visits)}} · {{focus.record.analysis!.backend}} · {{focus.record.analysis!.fingerprint?.slice(0,8)}}</small>
+          <RankHistory :rows="rows" @visit="visit($event,0)" />
           <TrendChart :rows="rows" :selected="focus.record.file" @choose="selected=$event"/>
           <div class="g-line growth-focus">
             <div><strong>{{focus.record.date}} · {{t(focus.side===1?"stone.black":"stone.white")}}</strong>
